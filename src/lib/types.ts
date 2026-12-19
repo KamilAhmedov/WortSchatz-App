@@ -175,5 +175,7 @@ export interface Prefs {
   newPerDay?: number;
   practiceDefaults?: { count: number; strategy: string; level: string };
   welcomeDone?: boolean;
+  /** guided tour progress (kept across updates) */
+  tour?: import("./tour/engine").TourState;
   [k: string]: unknown;
 }

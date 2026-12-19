@@ -3,6 +3,7 @@
   import type { Component } from "svelte";
   import { app, go, openEditor, setPrefs, type Route } from "../lib/store.svelte";
   import { t } from "../lib/i18n/index.svelte";
+  import { tourUi } from "../lib/tour/index.svelte";
 
   const NAV: { id: Route; icon: Component; key: string; kbd: string }[] = [
     { id: "today", icon: House, key: "nav.today", kbd: "1" },
@@ -14,14 +15,16 @@
   ];
 
   const collapsed = $derived(!!app.prefs.sidebarCollapsed);
+  /** chapters an update added to the tour after it was finished: a small dot on Settings */
+  const tourNew = $derived(tourUi.newCount);
   const goalPct = $derived(Math.min(100, Math.round((app.todayAnswers / app.goal) * 100)));
 </script>
 
 <!-- Labels stay in the DOM and fade while the bar narrows; every icon keeps its x position,
      so opening and closing is one smooth slide instead of a jump. -->
 <nav class="sidebar" class:collapsed>
-  <div class="items">
-    <button class="item add" onclick={() => openEditor()} data-tip={collapsed ? t("nav.add") + "  ·  Ctrl+N" : null} data-tip-pos="right" aria-label={t("nav.add")}>
+  <div class="items" data-tour="nav">
+    <button class="item add" data-tour="add" onclick={() => openEditor()} data-tip={collapsed ? t("nav.add") + "  ·  Ctrl+N" : null} data-tip-pos="right" aria-label={t("nav.add")}>
       <span class="ic"><span class="plus"><Plus /></span></span>
       <span class="lbl">{t("nav.add")}</span><span class="k">Ctrl N</span>
     </button>
@@ -42,7 +45,7 @@
   </div>
 
   <div class="bottom">
-    <div class="goal" class:done={goalPct >= 100} data-tip={collapsed ? `${t("nav.goal")} · ${app.todayAnswers}/${app.goal}` : null} data-tip-pos="right">
+    <div class="goal" data-tour="goal" class:done={goalPct >= 100} data-tip={collapsed ? `${t("nav.goal")} · ${app.todayAnswers}/${app.goal}` : null} data-tip-pos="right">
       <div class="row">
         <span class="ic"><Flame /></span>
         <span class="lbl">{goalPct >= 100 ? t("nav.goalDone") : t("nav.goal")}</span>
@@ -50,7 +53,7 @@
       </div>
       <div class="bar"><i style="width:{goalPct}%"></i></div>
     </div>
-    <button class="item" class:on={app.route === "settings"} onclick={() => go("settings")} data-tip={collapsed ? t("nav.settings") : null} data-tip-pos="right" aria-label={t("nav.settings")}>
+    <button class="item" class:on={app.route === "settings"} class:has-new={tourNew > 0} data-tour="settings" onclick={() => go("settings")} data-tip={collapsed ? t("nav.settings") : null} data-tip-pos="right" aria-label={t("nav.settings")}>
       <span class="ic"><Settings /></span>
       <span class="lbl">{t("nav.settings")}</span><span class="k">Ctrl ,</span>
     </button>
@@ -90,6 +93,8 @@
   .collapsed .k, .collapsed .count, .collapsed .num { display: none; }
   .item:hover { background: var(--bg-hover); color: var(--text-primary); }
   .item.on { background: var(--bg-active); color: var(--text-primary); }
+  .item.has-new .ic { position: relative; }
+  .item.has-new .ic::after { content: ""; position: absolute; top: -1px; right: 11px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
   .add { color: var(--text-primary); }
   .plus { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; background: var(--accent); color: #fff; }
   .plus :global(svg) { width: 13px; height: 13px; stroke-width: 2.5; }

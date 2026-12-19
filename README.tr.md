@@ -69,6 +69,7 @@ Her modun kendi rekoru var.
 - Arayüz Türkçe, Azerbaycanca, Almanca ya da İngilizce olabilir.
 - Anlamlar Türkçe, Azerbaycanca ya da İngilizce olabilir.
 - Komut paleti (`Ctrl K`) ve her yerde klavye kısayolları.
+- İlk açılışta uygulamanın her bölümünü yerinde gösteren kısa bir tanıtım turu. Turu ya da istediğin bölümü Ayarlar'dan yeniden izleyebilirsin.
 - Windows bildirimi olarak hatırlatıcılar: günleri, saatleri, sessiz saatleri ve seri korumasını sen seçersin.
 - Excel ya da CSV'den içe aktarma. Excel, CSV ya da PDF olarak dışa aktarma.
 - Her gün otomatik yedek; tek tıkla geri yükleme.

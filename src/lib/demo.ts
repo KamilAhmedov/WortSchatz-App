@@ -105,7 +105,7 @@ export async function demoCall<T>(cmd: string, a: Record<string, any>): Promise<
     switch (cmd) {
       case "app_info":
         return {
-          version: "1.0.3", dataDir: "C:\\Users\\Demo\\Documents\\WortSchatz",
+          version: "1.0.4", dataDir: "C:\\Users\\Demo\\Documents\\WortSchatz",
           dbFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\wortschatz.db", dbSize: 182_272,
           prefsFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\ayarlar.json",
           keysFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\anahtarlar.dat",
@@ -139,6 +139,13 @@ export async function demoCall<T>(cmd: string, a: Record<string, any>): Promise<
           : {};
         words[i] = { ...words[i], ...a.patch, ...extra, updatedAt: new Date().toISOString() };
         if (cmd === "word_review") bump(1, 0);
+        return words[i];
+      }
+      case "word_review_undo": {
+        const i = words.findIndex((w) => w.id === a.id);
+        words[i] = { ...words[i], ...a.before, lastReview: a.before.lastReview ?? null, updatedAt: new Date().toISOString() };
+        const d = daily.find((x) => x.date === a.day);
+        if (d) d.reviewCount = Math.max(0, d.reviewCount - 1);
         return words[i];
       }
       case "words_update":
@@ -228,6 +235,6 @@ function bump(review: number, practice: number) {
   const today = localDay(0);
   let d = daily.find((x) => x.date === today);
   if (!d) { d = { date: today, reviewCount: 0, practiceCount: 0, newWords: 0 }; daily.push(d); }
-  d.reviewCount += review;
-  d.practiceCount += practice;
+  d.reviewCount = Math.max(0, d.reviewCount + review);
+  d.practiceCount = Math.max(0, d.practiceCount + practice);
 }

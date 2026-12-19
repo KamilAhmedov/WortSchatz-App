@@ -123,7 +123,7 @@
 </script>
 
 <div class="story">
-  <aside class="side">
+  <aside class="side" data-tour="story-side">
     <div class="sh"><Feather /><strong>{t("st.title")}</strong></div>
     <p class="hint">{t("st.sub")}</p>
 

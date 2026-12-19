@@ -47,7 +47,7 @@
   </div>
 
   <div class="center" data-tauri-drag-region>
-    <button class="search" onclick={() => (app.paletteOpen = true)}>
+    <button class="search" data-tour="search" onclick={() => (app.paletteOpen = true)}>
       <Search />
       <span class="grow ellipsis">{t("tb.search")}</span>
       <span class="kbd">Ctrl K</span>
@@ -74,10 +74,10 @@
         {/if}
       </div>
     {/if}
-    <button class="icon-btn" class:on={app.assistantOpen} data-tip={t("tb.assistant")} onclick={() => (app.assistantOpen = !app.assistantOpen)}>
+    <button class="icon-btn" class:on={app.assistantOpen} data-tour="assistant" data-tip={t("tb.assistant")} onclick={() => (app.assistantOpen = !app.assistantOpen)}>
       <Bot />
     </button>
-    <button class="icon-btn" data-tip={t("tb.theme")} onclick={toggleTheme}>
+    <button class="icon-btn" data-tour="theme" data-tip={t("tb.theme")} onclick={toggleTheme}>
       {#if effectiveTheme() === "dark"}<Sun />{:else}<Moon />{/if}
     </button>
     {#if inTauri || __WS_DEMO__}

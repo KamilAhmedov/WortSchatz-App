@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Search, House, Layers, BookOpen, Dumbbell, Feather, ChartColumn, Settings, Plus, SunMoon, Archive, Upload, Download, Bot, CornerDownLeft } from "@lucide/svelte";
+  import { Search, House, Layers, BookOpen, Dumbbell, Feather, ChartColumn, Settings, Plus, SunMoon, Archive, Upload, Download, Bot, CornerDownLeft, GraduationCap } from "@lucide/svelte";
   import type { Component } from "svelte";
   import { fade, scale } from "svelte/transition";
   import { app, go, openEditor, openExport, toggleTheme, toast, toastError, type Route } from "../lib/store.svelte";
@@ -7,6 +7,7 @@
   import { searchWords } from "../lib/search";
   import { fullWord } from "../lib/util";
   import { api } from "../lib/api";
+  import { resumeTour, startTour, tourInfo } from "../lib/tour/index.svelte";
 
   type Item = { id: string; icon: Component; label: string; hint?: string; group: string; run: () => void; art?: string };
 
@@ -27,6 +28,7 @@
     { id: "n-settings", icon: Settings, label: t("nav.settings"), group: t("cmd.go"), run: nav("settings"), hint: "Ctrl ," },
     { id: "a-add", icon: Plus, label: t("nav.add"), group: t("cmd.actions"), run: () => openEditor(), hint: "Ctrl N" },
     { id: "a-assist", icon: Bot, label: t("nav.assistant"), group: t("cmd.actions"), run: () => (app.assistantOpen = true), hint: "Ctrl J" },
+    { id: "a-tour", icon: GraduationCap, label: t("cmd.tour"), group: t("cmd.actions"), run: () => (tourInfo().paused ? resumeTour() : startTour()) },
     { id: "a-theme", icon: SunMoon, label: t("cmd.theme"), group: t("cmd.actions"), run: toggleTheme },
     { id: "a-import", icon: Upload, label: t("cmd.import"), group: t("cmd.actions"), run: () => (app.importOpen = true) },
     { id: "a-export", icon: Download, label: t("cmd.export"), group: t("cmd.actions"), run: () => openExport() },

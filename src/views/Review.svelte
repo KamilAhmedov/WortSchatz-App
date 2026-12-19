@@ -1,11 +1,10 @@
 <script lang="ts">
   import { Volume2, Pencil, Undo2, ListOrdered, PartyPopper, Dumbbell, House, Coffee, Plus, RotateCw, Frown, Brain, ThumbsUp, Zap, PanelRightClose, PanelRightOpen, Shuffle, Copy, Check } from "@lucide/svelte";
-  import { app, go, openEditor, reviewWord, updateWord, reloadStats, setPrefs, toast, toastError } from "../lib/store.svelte";
+  import { app, go, openEditor, reviewWord, undoReview, setPrefs, toast, toastError } from "../lib/store.svelte";
   import { t, relDay, fmtNum, catName } from "../lib/i18n/index.svelte";
   import { nextReview, previewIntervals, learnPercent, type Grade } from "../lib/srs";
-  import { fullWord } from "../lib/util";
+  import { fullWord, localDay } from "../lib/util";
   import { speak } from "../lib/speech";
-  import { api } from "../lib/api";
   import type { Word } from "../lib/types";
 
   // the session is a snapshot of ids; the words themselves stay live (edits show up)
@@ -20,7 +19,7 @@
   let showQueue = $state(true);
   let hard = $state(0);
   let againIds = $state<Set<string>>(new Set());
-  let history = $state<{ before: Word; index: number; requeued: boolean }[]>([]);
+  let history = $state<{ before: Word; index: number; requeued: boolean; day: string }[]>([]);
 
   const byId = $derived(new Map(app.words.map((w) => [w.id, w])));
   const card = $derived(byId.get(queue[index] ?? ""));
@@ -76,6 +75,7 @@
     const before = { ...card };
     const s = nextReview(g, card);
     try {
+      const day = localDay();
       await reviewWord(card.id, s, g === 1);
       let requeued = false;
       if (g === 1 && !againIds.has(card.id)) {
@@ -85,7 +85,7 @@
         requeued = true;
       }
       if (g <= 2) hard++;
-      history = [...history.slice(-19), { before, index, requeued }];
+      history = [...history.slice(-19), { before, index, requeued, day }];
       // the next card simply fades in, already on its front: no turning back of the old one
       setTimeout(() => {
         turn = "";
@@ -105,12 +105,8 @@
     busy = true;
     try {
       const b = h.before;
-      await updateWord(b.id, {
-        repetition: b.repetition, interval: b.interval, easeFactor: b.easeFactor, nextReview: b.nextReview,
-        mistakes: b.mistakes, reviews: b.reviews, lastReview: b.lastReview, difficultyLevel: b.difficultyLevel,
-      });
-      await api.statsBump(-1, 0).catch(() => {});
-      await reloadStats();
+      // one step in the database: the word as it was, and the answer off the day it counted on
+      await undoReview(b, h.day);
       if (h.requeued) {
         const last = queue.lastIndexOf(b.id);
         queue = queue.filter((_, i) => i !== last);
@@ -191,7 +187,7 @@
 
 <div class="review">
   <div class="stage">
-    <div class="top">
+    <div class="top" data-tour="review-top">
       <div class="seg">
         <button class:on={front === "german"} onclick={() => setPrefs({ reviewFront: "german" })}>{t("rv.front.german")}</button>
         <button class:on={front === "meaning"} onclick={() => setPrefs({ reviewFront: "meaning" })}>{t("rv.front.meaning")}</button>
@@ -206,14 +202,14 @@
         {#key spins}<span class="spin-once" class:go={spins > 0}><Shuffle /></span>{/key}
       </button>
       <button class="icon-btn" data-tip={t("rv.undo") + " · Ctrl+Z"} disabled={!history.length || busy} onclick={undo}><Undo2 /></button>
-      <button class="icon-btn" class:on={showQueue} data-tip={t("rv.queue")} onclick={() => (showQueue = !showQueue)}>
+      <button class="icon-btn" class:on={showQueue} data-tour="queue-toggle" data-tip={t("rv.queue")} onclick={() => (showQueue = !showQueue)}>
         {#if showQueue}<PanelRightClose />{:else}<PanelRightOpen />{/if}
       </button>
     </div>
 
     <div class="center">
       {#if !queue.length}
-        <div class="empty anim-up">
+        <div class="empty anim-up" data-tour="review-empty">
           <div class="empty-icon"><Coffee /></div>
           <h3>{t("rv.empty.title")}</h3>
           <p>{app.words.length ? t("rv.empty.text", { when: relDay(nextDue) }) : t("rv.empty.never")}</p>
@@ -225,7 +221,7 @@
           </div>
         </div>
       {:else if done}
-        <div class="finish anim-up">
+        <div class="finish anim-up" data-tour="review-finish">
           <div class="confetti"><PartyPopper /></div>
           <h2>{t("rv.done.title")}</h2>
           <p>{t("rv.done.text", { n: fmtNum(history.length), h: hard })}</p>
@@ -246,7 +242,7 @@
           {/snippet}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div class="card-wrap anim-up" onclick={flip}>
+          <div class="card-wrap anim-up" data-tour="card" onclick={flip}>
             <div class="flash {turn}" class:flipped onanimationend={(e) => { if (e.target === e.currentTarget) turned(); }}>
               <div class="face frontf">
                 {@render cardTools()}
@@ -286,7 +282,7 @@
           </div>
         {/key}
 
-        <div class="grades" class:open={flipped}>
+        <div class="grades" data-tour="grades" class:open={flipped}>
           {#if flipped && preview}
             {#each GRADES as gr (gr.g)}
               {@const Icon = gr.icon}
@@ -307,7 +303,7 @@
   </div>
 
   {#if showQueue && queue.length && !done}
-    <aside class="queue">
+    <aside class="queue" data-tour="queue">
       <div class="qh"><ListOrdered /><strong class="grow">{t("rv.queue")}</strong><span class="badge info">{left}</span></div>
       <p class="hint qhint">{t("rv.queueHint")}</p>
       <div class="ql">

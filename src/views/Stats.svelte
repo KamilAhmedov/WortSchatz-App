@@ -67,7 +67,10 @@
     const today0 = new Date();
     today0.setHours(0, 0, 0, 0);
     for (const w of app.words) {
-      const diff = Math.floor((new Date(w.nextReview).getTime() - today0.getTime()) / 86_400_000);
+      // calendar days (rounded), so a clock change week never moves a word to the wrong day
+      const d = new Date(w.nextReview);
+      d.setHours(0, 0, 0, 0);
+      const diff = Math.round((d.getTime() - today0.getTime()) / 86_400_000);
       if (diff <= 6) counts[Math.max(0, diff)]++;
     }
     return counts.map((n, i) => ({
@@ -124,7 +127,7 @@
     </div>
 
     <!-- overview: four numbers in one strip -->
-    <section class="strip card anim-up">
+    <section class="strip card anim-up" data-tour="stats-strip">
       <button class="cell" onclick={() => go("words")}>
         <span class="k">{t("sx.k.words")}</span>
         <b class="tabular">{fmtNum(total)}</b>
@@ -193,7 +196,7 @@
       </section>
     </div>
 
-    <section class="card card-pad anim-up heatcard" bind:clientWidth={heatW}>
+    <section class="card card-pad anim-up heatcard" data-tour="stats-heat" bind:clientWidth={heatW}>
       <div class="card-head"><span class="card-title">{t("sx.heat")}</span><span class="hint">{heatFrom} – {t("time.today")}</span></div>
       <Heatmap counts={heat} {weeks} />
     </section>

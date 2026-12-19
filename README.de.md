@@ -69,6 +69,7 @@ Jeder Modus hat seinen eigenen Rekord.
 - Oberfläche auf Deutsch, Englisch, Türkisch oder Aserbaidschanisch.
 - Bedeutungen auf Türkisch, Aserbaidschanisch oder Englisch.
 - Befehlspalette (`Strg K`) und Tastenkürzel überall.
+- Eine kurze Einführungstour beim ersten Start, die jeden Bereich direkt an Ort und Stelle zeigt. Die Tour oder einzelne Kapitel lassen sich in den Einstellungen wiederholen.
 - Erinnerungen als Windows-Benachrichtigung: Tage, Uhrzeiten, Ruhezeiten und Serien-Schutz wählst du selbst.
 - Import aus Excel oder CSV, Export nach Excel, CSV oder PDF.
 - Automatische tägliche Sicherungen, die du mit einem Klick zurückholst.

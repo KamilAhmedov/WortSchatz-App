@@ -36,6 +36,7 @@ export const api = {
   wordsUpdate: (ids: string[], patch: WordInput) => call<Word[]>("words_update", { ids, patch }),
   wordsDelete: (ids: string[]) => call<number>("words_delete", { ids }),
   wordReview: (id: string, patch: WordInput, failed: boolean) => call<Word>("word_review", { id, patch, failed }),
+  wordReviewUndo: (id: string, before: WordInput, day: string) => call<Word>("word_review_undo", { id, before, day }),
   wordBumpMistakes: (id: string, delta: number) => call<number>("word_bump_mistakes", { id, delta }),
 
   statsDaily: () => call<DailyStat[]>("stats_daily"),

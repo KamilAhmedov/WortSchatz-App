@@ -195,7 +195,7 @@
   }
 </script>
 
-<aside class="panel" transition:fly={{ x: 24, duration: 200 }}>
+<aside class="panel" data-tour="assistant-panel" transition:fly={{ x: 24, duration: 200 }}>
   <div class="head">
     <div class="ttl">
       <span class="ava"><Bot /></span>

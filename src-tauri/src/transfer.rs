@@ -488,7 +488,7 @@ fn to_input(r: &ImportRow, with_progress: bool) -> WordInput {
 /// `on_existing`: "skip" keeps the word already in the list, "update" overwrites it
 /// with the file's values, "add" adds the file's row as a second word.
 pub fn commit(c: &mut Connection, rows: &[ImportRow], on_existing: &str, with_progress: bool) -> Result<ImportResult, String> {
-    let existing: HashMap<String, String> =
+    let mut existing: HashMap<String, String> =
         db::all_words(c)?.into_iter().map(|w| (key_of(&w.word, &w.article), w.id)).collect();
     let tx = c.transaction().map_err(|e| e.to_string())?;
     let mut res = ImportResult::default();
@@ -523,7 +523,12 @@ pub fn commit(c: &mut Connection, rows: &[ImportRow], on_existing: &str, with_pr
                 res.updated += 1;
             }
             _ => {
-                db::add_word(&tx, &input, false)?;
+                let w = db::add_word(&tx, &input, false)?;
+                // the same word further down the file is then "existing" too, so "skip" and
+                // "update" never add it twice
+                if on_existing != "add" {
+                    existing.insert(key_of(&w.word, &w.article), w.id);
+                }
                 res.added += 1;
             }
         }
@@ -834,5 +839,26 @@ mod tests {
         let all = db::all_words(&c).unwrap();
         assert_eq!(all.len(), 2);
         assert!(all.iter().any(|w| w.translation == "bina"));
+    }
+
+    #[test]
+    fn a_word_twice_in_one_file_is_added_once() {
+        let mut c = Connection::open_in_memory().unwrap();
+        db::migrate(&c).unwrap();
+        let rows = vec![
+            ImportRow { word: "Haus".into(), article: "das".into(), translation: "ev".into(), ..Default::default() },
+            ImportRow { word: "haus".into(), article: "das".into(), translation: "bina".into(), ..Default::default() },
+        ];
+        let r = commit(&mut c, &rows, "skip", false).unwrap();
+        assert_eq!((r.added, r.skipped), (1, 1));
+        let r = commit(&mut c, &rows, "update", false).unwrap();
+        assert_eq!((r.added, r.updated), (0, 2));
+        assert_eq!(db::all_words(&c).unwrap().len(), 1);
+        // "add" means: every row becomes a word, on purpose
+        let r = commit(&mut c, &rows, "add", false).unwrap();
+        assert_eq!(r.added, 2);
+        assert_eq!(db::all_words(&c).unwrap().len(), 3);
+        // imports never count as words added today
+        assert!(db::daily_stats(&c).unwrap().iter().all(|d| d.new_words == 0));
     }
 }

@@ -81,8 +81,9 @@ class AppState {
   due = $derived(this.words.filter((w) => isDue(w, this.now)));
   learnedCount = $derived(this.words.filter(isLearned).length);
   newCount = $derived(this.words.filter(isNew).length);
-  streak = $derived(streak(this.stats));
-  today = $derived(todayStat(this.stats));
+  // both read the clock too, so they move on to the new day at midnight while the app is open
+  streak = $derived((void this.now, streak(this.stats)));
+  today = $derived((void this.now, todayStat(this.stats)));
   todayAnswers = $derived(this.today.reviewCount + this.today.practiceCount);
   goal = $derived(Math.max(5, Number(this.prefs.dailyGoal) || DEFAULT_PREFS.dailyGoal));
   categories = $derived.by(() => {
@@ -213,12 +214,20 @@ export async function updateWords(ids: string[], patch: WordInput) {
 export async function deleteWords(ids: string[]) {
   const n = await api.wordsDelete(ids);
   const s = new Set(ids);
-  // words added today come off today's "new words" again (the database did the same)
-  const today = app.today.date;
-  const addedToday = app.words.filter((w) => s.has(w.id) && localDay(new Date(w.createdAt)) === today).length;
-  if (addedToday) bumpLocal({ newWords: -addedToday });
   app.words = app.words.filter((w) => !s.has(w.id));
+  // the database knows which of them counted as added today (imports never did)
+  await reloadStats().catch(() => {});
   return n;
+}
+/** Takes a review back: the word as it was, and one answer fewer on the day it was given. */
+export async function undoReview(before: Word, day: string) {
+  const w = await api.wordReviewUndo(before.id, {
+    repetition: before.repetition, interval: before.interval, easeFactor: before.easeFactor, nextReview: before.nextReview,
+    mistakes: before.mistakes, reviews: before.reviews, lastReview: before.lastReview, difficultyLevel: before.difficultyLevel,
+  }, day);
+  replaceWords([w]);
+  await reloadStats().catch(() => {});
+  return w;
 }
 export async function reviewWord(id: string, patch: WordInput, failed: boolean) {
   const w = await api.wordReview(id, patch, failed);
@@ -236,7 +245,8 @@ export async function practiceAnswer(id: string, correct: boolean) {
 
 /** Keep today's numbers live without a round trip (the database already counted them). */
 function bumpLocal(d: Partial<Pick<DailyStat, "reviewCount" | "practiceCount" | "newWords">>) {
-  const day = app.today.date;
+  // the clock, not app.today: right after midnight that may still name yesterday
+  const day = localDay();
   const found = app.stats.some((s) => s.date === day);
   const base = found ? app.stats : [...app.stats, { date: day, reviewCount: 0, practiceCount: 0, newWords: 0 }];
   app.stats = base.map((s) =>

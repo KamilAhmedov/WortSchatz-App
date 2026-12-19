@@ -4,7 +4,7 @@
   import { t, fmtNum } from "../lib/i18n/index.svelte";
 </script>
 
-<footer class="statusbar">
+<footer class="statusbar" data-tour="statusbar">
   <span class="tabular">{t("sb.words", { n: fmtNum(app.words.length) })}</span>
   <span class="sep"></span>
   <button class="link" onclick={() => go("review")}>

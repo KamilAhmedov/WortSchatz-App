@@ -69,6 +69,7 @@ Hər rejimin öz rekordu var.
 - İnterfeys Azərbaycan, türk, alman və ya ingilis dilində ola bilər.
 - Mənalar Azərbaycan, türk və ya ingilis dilində ola bilər.
 - Əmr paneli (`Ctrl K`) və hər yerdə klaviatura qısayolları.
+- İlk açılışda tətbiqin hər hissəsini yerində göstərən qısa tanıtım turu. Turu və ya istədiyin bölməni Ayarlardan yenidən izləyə bilərsən.
 - Windows bildirişi kimi xatırlatmalar: günləri, saatları, sakit saatları və ardıcıllıq qoruyucusunu sən seçirsən.
 - Excel və ya CSV-dən idxal. Excel, CSV və ya PDF kimi ixrac.
 - Hər gün avtomatik ehtiyat nüsxə, bir kliklə bərpa.

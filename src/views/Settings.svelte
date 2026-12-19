@@ -27,10 +27,10 @@
     <div class="ttl">{t("se.title")}</div>
     {#each TABS as tb (tb.id)}
       {@const Icon = tb.icon}
-      <button class:on={app.settingsTab === tb.id} onclick={() => (app.settingsTab = tb.id)}><Icon />{t(`se.tab.${tb.id}`)}</button>
+      <button class:on={app.settingsTab === tb.id} data-set-tab={tb.id} onclick={() => (app.settingsTab = tb.id)}><Icon />{t(`se.tab.${tb.id}`)}</button>
     {/each}
   </nav>
-  <div class="content">
+  <div class="content" data-tour="settings-content">
     <div class="inner">
       {#key app.settingsTab}
         <div class="anim-up">

@@ -148,7 +148,7 @@
       {/if}
       {#each [{ key: "games", list: MODES.filter((m) => m.id !== "ai_practice") }, { key: "ai", list: MODES.filter((m) => m.id === "ai_practice") }] as sec (sec.key)}
       <div class="sec-title">{t(`pr.sec.${sec.key}`)}</div>
-      <div class="modes {sec.key}">
+      <div class="modes {sec.key}" data-tour="modes-{sec.key}">
         {#each sec.list as m, i (m.id)}
           {@const Icon = m.icon}
           {@const b = best(m.id)}

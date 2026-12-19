@@ -62,7 +62,7 @@
     </div>
 
     {#if !total}
-      <div class="card empty anim-up">
+      <div class="card empty anim-up" data-tour="today-empty">
         <div class="empty-icon"><Sparkles /></div>
         <h3>{t("today.empty.title")}</h3>
         <p>{t("today.empty.text")}</p>
@@ -74,7 +74,7 @@
     {:else}
       <div class="grid">
         <!-- hero -->
-        <section class="hero card anim-up" class:done={!app.due.length}>
+        <section class="hero card anim-up" data-tour="today-hero" class:done={!app.due.length}>
           <div class="hero-ic">{#if app.due.length}<Layers />{:else}<PartyPopper />{/if}</div>
           <div class="grow">
             {#if app.due.length}
@@ -137,7 +137,7 @@
         </section>
 
         <!-- quick start -->
-        <section class="card card-pad anim-up" style="animation-delay:160ms">
+        <section class="card card-pad anim-up" data-tour="today-quick" style="animation-delay:160ms">
           <div class="card-head"><span class="card-title">{t("today.quick")}</span></div>
           <div class="quick">
             <button class="qb" onclick={() => practice("classic")}><Shuffle /><span>{t("pr.m.classic")}</span></button>
@@ -148,7 +148,7 @@
         </section>
 
         <!-- week -->
-        <section class="card card-pad anim-up wide" style="animation-delay:120ms">
+        <section class="card card-pad anim-up wide" data-tour="today-week" style="animation-delay:120ms">
           <div class="card-head">
             <span class="card-title">{t("today.week")}</span>
             <span class="row small muted"><i class="sw" style="background:var(--accent)"></i>{t("sx.reviews")}<i class="sw" style="background:var(--violet);margin-left:8px"></i>{t("sx.practice")}</span>

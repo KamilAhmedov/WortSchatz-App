@@ -104,6 +104,19 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
         "#,
     )
     .map_err(|e| format!("Veritabanı hazırlanamadı: {e}"))?;
+    // 1.0.4: words added by hand are marked, so deleting an imported word never lowers
+    // today's "new words" (imports never raised it)
+    let has_counted: bool = conn
+        .prepare("SELECT 1 FROM pragma_table_info('words') WHERE name = 'counted'")
+        .and_then(|mut st| st.exists([]))
+        .map_err(|e| e.to_string())?;
+    if !has_counted {
+        conn.execute_batch("ALTER TABLE words ADD COLUMN counted INTEGER NOT NULL DEFAULT 0;")
+            .map_err(|e| format!("Veritabanı güncellenemedi: {e}"))?;
+        // words from today keep the old behaviour once
+        conn.execute("UPDATE words SET counted = 1 WHERE created_at >= ?1", params![start_of_today_utc()])
+            .map_err(|e| e.to_string())?;
+    }
     conn.execute(
         "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema', ?1)",
         params![SCHEMA_VERSION.to_string()],
@@ -190,6 +203,15 @@ pub fn now_iso() -> String {
 
 pub fn today_local() -> String {
     Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// Local midnight at the start of today, as stored-format UTC text.
+pub fn start_of_today_utc() -> String {
+    let start = Local::now().date_naive().and_hms_opt(0, 0, 0).expect("valid time");
+    match start.and_local_timezone(Local) {
+        chrono::LocalResult::Single(t) | chrono::LocalResult::Ambiguous(t, _) => t.with_timezone(&Utc).to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        chrono::LocalResult::None => now_iso(),
+    }
 }
 
 /// The last millisecond of today (local time), as stored-format UTC text.
@@ -311,8 +333,8 @@ pub fn add_word(c: &Connection, input: &WordInput, bump_stats: bool) -> Result<W
     let last = input.last_review.as_deref().and_then(normalize_date);
     c.execute(
         "INSERT INTO words (id, word, article, translation, sentence, grammar_info, category, repetition, interval,
-            ease_factor, next_review, difficulty_level, mistakes, reviews, last_review, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+            ease_factor, next_review, difficulty_level, mistakes, reviews, last_review, created_at, updated_at, counted)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
         params![
             id,
             word,
@@ -331,6 +353,7 @@ pub fn add_word(c: &Connection, input: &WordInput, bump_stats: bool) -> Result<W
             last,
             created,
             now,
+            bump_stats as i64,
         ],
     )
     .map_err(|e| format!("Kelime eklenemedi: {e}"))?;
@@ -412,10 +435,13 @@ pub fn delete_words(c: &mut Connection, ids: &[String]) -> Result<usize, String>
     let mut n = 0;
     let mut added_today = 0;
     for id in ids {
-        // a word added today and deleted again should not stay in today's "new words"
-        let created: Option<String> = tx.query_row("SELECT created_at FROM words WHERE id = ?1", params![id], |r| r.get(0)).ok();
+        // a word added by hand today and deleted again should not stay in today's "new words";
+        // an imported one never counted, so it takes nothing off
+        let row: Option<(String, i64)> = tx
+            .query_row("SELECT created_at, counted FROM words WHERE id = ?1", params![id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .ok();
         let removed = tx.execute("DELETE FROM words WHERE id = ?1", params![id]).map_err(|e| e.to_string())?;
-        if removed > 0 && created.as_deref().is_some_and(|c| local_day(c).as_deref() == Some(today.as_str())) {
+        if removed > 0 && row.as_ref().is_some_and(|(c, n)| *n == 1 && local_day(c).as_deref() == Some(today.as_str())) {
             added_today += 1;
         }
         n += removed;
@@ -451,6 +477,22 @@ pub fn review_word(c: &mut Connection, id: &str, p: &WordInput, failed: bool) ->
     Ok(w)
 }
 
+/// Takes one review back: the word gets its fields from before the answer (also an empty
+/// "last review") and the day the answer was counted on loses it again.
+pub fn undo_review(c: &mut Connection, id: &str, before: &WordInput, day: &str) -> Result<Word, String> {
+    let tx = c.transaction().map_err(|e| e.to_string())?;
+    let mut patch = before.clone();
+    patch.last_review = None;
+    update_word(&tx, id, &patch)?;
+    let last = before.last_review.as_deref().and_then(normalize_date);
+    tx.execute("UPDATE words SET last_review = ?1 WHERE id = ?2", params![last, id]).map_err(|e| e.to_string())?;
+    tx.execute("UPDATE daily_stats SET review_count = MAX(0, review_count - 1) WHERE date = ?1", params![day])
+        .map_err(|e| e.to_string())?;
+    let w = get_word(&tx, id)?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(w)
+}
+
 pub fn bump_mistakes(c: &Connection, id: &str, delta: i64) -> Result<i64, String> {
     c.execute(
         "UPDATE words SET mistakes = MAX(0, mistakes + ?1), updated_at = ?2 WHERE id = ?3",
@@ -465,10 +507,10 @@ pub fn bump_mistakes(c: &Connection, id: &str, delta: i64) -> Result<i64, String
 
 pub fn bump_daily(c: &Connection, review: i64, practice: i64, new_words: i64) -> Result<(), String> {
     c.execute(
-        "INSERT INTO daily_stats (date, review_count, practice_count, new_words) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(date) DO UPDATE SET review_count = review_count + ?2,
-             practice_count = practice_count + ?3, new_words = new_words + ?4",
-        params![today_local(), review.max(0), practice.max(0), new_words.max(0)],
+        "INSERT INTO daily_stats (date, review_count, practice_count, new_words) VALUES (?1, MAX(0, ?2), MAX(0, ?3), MAX(0, ?4))
+         ON CONFLICT(date) DO UPDATE SET review_count = MAX(0, review_count + ?2),
+             practice_count = MAX(0, practice_count + ?3), new_words = MAX(0, new_words + ?4)",
+        params![today_local(), review, practice, new_words],
     )
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -565,8 +607,9 @@ pub fn summary(c: &Connection) -> Summary {
     let today = today_local();
     let today_activity = stats.iter().find(|s| s.date == today).map(|s| s.review_count + s.practice_count).unwrap_or(0);
     let mut streak = 0;
+    let today_d = Local::now().date_naive();
     for i in 0..400 {
-        let d = (Local::now() - chrono::Duration::days(i)).format("%Y-%m-%d").to_string();
+        let d = (today_d - chrono::Duration::days(i)).format("%Y-%m-%d").to_string();
         if active(&d) {
             streak += 1;
         } else if i > 0 {
@@ -632,6 +675,73 @@ mod tests {
         assert_eq!(daily_stats(&c).unwrap()[0].new_words, 1);
         delete_words(&mut c, &[w.id]).unwrap();
         assert_eq!(daily_stats(&c).unwrap()[0].new_words, 0);
+    }
+
+    #[test]
+    fn deleting_an_imported_word_leaves_todays_new_words_alone() {
+        let mut c = mem();
+        add_word(&c, &WordInput { word: Some("Haus".into()), ..Default::default() }, true).unwrap();
+        add_word(&c, &WordInput { word: Some("Baum".into()), ..Default::default() }, true).unwrap();
+        let imported: Vec<String> = (0..5)
+            .map(|i| add_word(&c, &WordInput { word: Some(format!("Wort{i}")), ..Default::default() }, false).unwrap().id)
+            .collect();
+        delete_words(&mut c, &imported).unwrap();
+        assert_eq!(daily_stats(&c).unwrap()[0].new_words, 2);
+    }
+
+    #[test]
+    fn undo_takes_the_review_back_completely() {
+        let mut c = mem();
+        let w = add_word(&c, &WordInput { word: Some("Haus".into()), ..Default::default() }, false).unwrap();
+        let before = WordInput {
+            repetition: Some(w.repetition), interval: Some(w.interval), ease_factor: Some(w.ease_factor),
+            next_review: Some(w.next_review.clone()), mistakes: Some(w.mistakes), reviews: Some(w.reviews),
+            last_review: w.last_review.clone(), difficulty_level: Some(w.difficulty_level), ..Default::default()
+        };
+        let answer = WordInput { repetition: Some(0), interval: Some(1), ease_factor: Some(1.7), next_review: Some("2030-01-02T00:00:00.000Z".into()), ..Default::default() };
+        let r = review_word(&mut c, &w.id, &answer, true).unwrap();
+        assert_eq!((r.reviews, r.mistakes, r.difficulty_level), (1, 1, 100));
+        assert!(r.last_review.is_some());
+        assert_eq!(daily_stats(&c).unwrap()[0].review_count, 1);
+        let u = undo_review(&mut c, &w.id, &before, &today_local()).unwrap();
+        assert_eq!((u.reviews, u.mistakes, u.difficulty_level, u.repetition, u.interval), (0, 0, 0, 0, 1));
+        assert_eq!(u.next_review, w.next_review);
+        assert_eq!(u.ease_factor, w.ease_factor);
+        assert_eq!(u.last_review, None);
+        assert_eq!(daily_stats(&c).unwrap()[0].review_count, 0);
+        // a second undo on the same day never goes below zero
+        undo_review(&mut c, &w.id, &before, &today_local()).unwrap();
+        assert_eq!(daily_stats(&c).unwrap()[0].review_count, 0);
+    }
+
+    #[test]
+    fn daily_counters_can_go_down_but_not_below_zero() {
+        let c = mem();
+        bump_daily(&c, 2, 1, 0).unwrap();
+        bump_daily(&c, -1, -3, -1).unwrap();
+        let d = &daily_stats(&c).unwrap()[0];
+        assert_eq!((d.review_count, d.practice_count, d.new_words), (1, 0, 0));
+    }
+
+    #[test]
+    fn an_older_database_gets_the_counted_column() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE words (id TEXT PRIMARY KEY, word TEXT NOT NULL, article TEXT NOT NULL DEFAULT 'none',
+             translation TEXT NOT NULL DEFAULT '', sentence TEXT NOT NULL DEFAULT '', grammar_info TEXT NOT NULL DEFAULT '',
+             category TEXT NOT NULL DEFAULT '[\"Genel\"]', repetition INTEGER NOT NULL DEFAULT 0, interval INTEGER NOT NULL DEFAULT 1,
+             ease_factor REAL NOT NULL DEFAULT 2.5, next_review TEXT NOT NULL, difficulty_level INTEGER NOT NULL DEFAULT 0,
+             mistakes INTEGER NOT NULL DEFAULT 0, reviews INTEGER NOT NULL DEFAULT 0, last_review TEXT,
+             created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+             INSERT INTO words (id, word, next_review, created_at, updated_at) VALUES ('a', 'alt', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z');",
+        )
+        .unwrap();
+        c.execute("INSERT INTO words (id, word, next_review, created_at, updated_at) VALUES ('b', 'heute', ?1, ?1, ?1)", params![now_iso()]).unwrap();
+        migrate(&c).unwrap();
+        migrate(&c).unwrap();
+        let n = |id: &str| c.query_row("SELECT counted FROM words WHERE id = ?1", params![id], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!((n("a"), n("b")), (0, 1));
+        assert_eq!(all_words(&c).unwrap().len(), 2);
     }
 
     #[test]

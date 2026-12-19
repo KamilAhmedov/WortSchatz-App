@@ -12,6 +12,7 @@
   import ExportDialog from "./components/ExportDialog.svelte";
   import PrintView from "./components/PrintView.svelte";
   import Welcome from "./components/Welcome.svelte";
+  import TourBridge from "./components/TourBridge.svelte";
   import Today from "./views/Today.svelte";
   import Review from "./views/Review.svelte";
   import Words from "./views/Words.svelte";
@@ -90,6 +91,7 @@
 {#if app.paletteOpen}<CommandPalette />{/if}
 <ConfirmDialog />
 <Toasts />
+<TourBridge />
 
 <style>
   .app-shell { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }

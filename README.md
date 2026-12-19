@@ -63,6 +63,7 @@ I'm learning German, and I wanted one place for all my words: add a word, review
 - The interface in English, German, Turkish or Azerbaijani.
 - Meanings in Turkish, Azerbaijani or English.
 - A command palette (`Ctrl K`) and keyboard shortcuts everywhere.
+- A short guided tour on first start that shows every part of the app in place. Replay it, or any chapter, from Settings.
 - Reminders as Windows notifications: you choose the days, times, quiet hours and a streak guard.
 - Import from Excel or CSV, and export to Excel, CSV or PDF.
 - Automatic daily backups that you can restore with one click.

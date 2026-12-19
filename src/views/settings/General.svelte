@@ -1,12 +1,47 @@
 <script lang="ts">
-  import { Moon, Sun, Monitor, Check } from "@lucide/svelte";
+  import { Moon, Sun, Monitor, Check, GraduationCap, RotateCcw, ListOrdered, ChevronDown } from "@lucide/svelte";
   import { app, setPrefs } from "../../lib/store.svelte";
   import { t, i18n, LANGS, type Lang } from "../../lib/i18n/index.svelte";
   import { MEANING_LANGS, meaningLang } from "../../lib/prompts";
+  import { tourUi, tourInfo, startTour, resumeTour } from "../../lib/tour/index.svelte";
 
   const theme = $derived(app.prefs.theme ?? "dark");
   const scale = $derived(Number(app.prefs.fontScale) || 1);
+  /** where the tour stands (read again whenever it saves its progress or the language changes) */
+  const ti = $derived.by(() => {
+    void tourUi.rev;
+    void i18n.lang;
+    return tourInfo();
+  });
+  let chaptersOpen = $state(false);
 </script>
+
+<div class="sgroup" id="tour">
+  <h3>{t("se.tour")}{#if ti.newCount}<em class="new">{t("se.tourNew")}</em>{/if}</h3>
+  <div class="sbox">
+    <button class="srow click" onclick={() => (ti.paused ? resumeTour() : startTour())}>
+      <span class="lbl"><GraduationCap />{ti.paused ? t("se.tourResume", { n: ti.index, total: ti.total }) : ti.done ? t("se.tourAgain") : t("se.tourStart")}</span>
+      <span class="hint">{t("se.tourHint")}</span>
+    </button>
+    {#if ti.paused}
+      <button class="srow click" onclick={() => startTour()}><span class="lbl"><RotateCcw />{t("se.tourRestart")}</span></button>
+    {/if}
+    <button class="srow click" aria-expanded={chaptersOpen} onclick={() => (chaptersOpen = !chaptersOpen)}>
+      <span class="lbl"><ListOrdered />{t("se.tourChapters")}</span>
+      <span class="chev" class:open={chaptersOpen}><ChevronDown /></span>
+    </button>
+    {#if chaptersOpen}
+      <div class="chapters">
+        {#each ti.chapters as c, i (c.id)}
+          <button class="ch" class:seen={c.seen} onclick={() => startTour(c.id)}>
+            <b>{i + 1}</b><span>{c.name}</span>
+            {#if c.seen}<Check />{:else if ti.done}<em class="new">{t("se.tourNew")}</em>{/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </div>
+</div>
 
 <div class="sgroup">
   <h3>{t("se.lang")}</h3>
@@ -58,6 +93,23 @@
 </div>
 
 <style>
+  h3 .new { margin-left: 8px; vertical-align: 1px; }
+  .new { font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); letter-spacing: 0; text-transform: none; }
+  .srow.click { width: 100%; border: none; background: none; text-align: left; cursor: default; color: var(--text-primary); font: inherit; }
+  .srow.click:hover { background: var(--bg-hover); }
+  .lbl { display: flex; align-items: center; gap: 9px; font-weight: 500; flex: 1; min-width: 0; }
+  .lbl :global(svg) { width: 16px; height: 16px; color: var(--text-secondary); flex-shrink: 0; }
+  .srow.click .hint { flex-shrink: 1; text-align: right; }
+  .chev { display: grid; color: var(--text-muted); transition: transform 0.18s var(--ease); }
+  .chev :global(svg) { width: 15px; height: 15px; }
+  .chev.open { transform: rotate(180deg); }
+  .chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px; padding: 4px 10px 10px 36px; }
+  .ch { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border: none; background: transparent; border-radius: var(--r); font-size: 12.5px; color: var(--text-primary); cursor: default; text-align: left; }
+  .ch:hover { background: var(--bg-hover); }
+  .ch b { display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; font-size: 10px; background: var(--bg-hover); color: var(--text-secondary); flex-shrink: 0; }
+  .ch span { flex: 1; min-width: 0; }
+  .ch :global(svg) { width: 13px; height: 13px; color: var(--sage); }
+  .ch.seen b { background: var(--sage-soft); color: var(--sage); }
   .langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
   .lang { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--btn-grad); cursor: default; font-weight: 500; font-size: 12.5px; transition: all 0.15s var(--ease); }
   .lang :global(svg) { width: 14px; height: 14px; margin-left: auto; color: var(--accent-text); }

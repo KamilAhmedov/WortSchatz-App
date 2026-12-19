@@ -5,7 +5,7 @@
   import { t, fmtNum, fmtDate, fmtDateTime, relDay, catName } from "../lib/i18n/index.svelte";
   import { searchWords, hasExactMatch } from "../lib/search";
   import { isDue, isLearned, isNew, learnPercent } from "../lib/srs";
-  import { fullWord, lastSeen } from "../lib/util";
+  import { fullWord, lastSeen, localDay } from "../lib/util";
   import { speak } from "../lib/speech";
   import type { Article, Word } from "../lib/types";
   import Select from "../components/Select.svelte";
@@ -198,7 +198,8 @@
   $effect(() => {
     if (active) {
       srsInterval = active.interval;
-      srsNext = active.nextReview.slice(0, 10);
+      // the local day: the stored time is UTC, which is the day before for a review due early in the morning
+      srsNext = localDay(new Date(active.nextReview));
     }
   });
   async function saveSrs() {
@@ -228,14 +229,14 @@
         <div class="page-title">{t("w.title")}</div>
         <div class="page-sub">{anyFilter ? t("w.shown", { n: fmtNum(filtered.length), t: fmtNum(app.words.length) }) : t("w.count", { n: fmtNum(app.words.length) })}</div>
       </div>
-      <div class="row">
+      <div class="row" data-tour="words-io">
         <button class="btn" data-tip={t("w.import")} onclick={() => (app.importOpen = true)}><Upload /><span class="lbl">{t("w.import")}</span></button>
         <button class="btn" onclick={() => openExport(selIds.length ? selIds : null, anyFilter ? filtered.map((w) => w.id) : null)} data-tip={t("w.export")}><Download /><span class="lbl">{t("w.export")}</span></button>
         <button class="btn btn-primary" onclick={() => openEditor()}><Plus />{t("w.add")}</button>
       </div>
     </div>
 
-    <div class="toolbar">
+    <div class="toolbar" data-tour="words-toolbar">
       <div class="with-icon search">
         <Search />
         <input class="input" bind:this={searchEl} bind:value={q} placeholder={t("w.search")} spellcheck="false" />
@@ -285,7 +286,7 @@
       </div></div>
     {/if}
 
-    <div class="table" class:compact>
+    <div class="table" data-tour="words-table" class:compact>
       <div class="tr th">
         <span class="c-chk"><button class="chk" class:on={selected.size > 0 && selected.size === filtered.length} class:part={selected.size > 0 && selected.size < filtered.length} onclick={selectAll} aria-label={t("w.sel.all")}><Check /></button></span>
         <span class="c-art"></span>

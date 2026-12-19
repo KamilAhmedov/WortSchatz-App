@@ -141,6 +141,11 @@ fn word_review(db: State<Db>, id: String, patch: WordInput, failed: bool) -> Res
 }
 
 #[tauri::command]
+fn word_review_undo(db: State<Db>, id: String, before: WordInput, day: String) -> Res<db::Word> {
+    db::undo_review(&mut lock(&db), &id, &before, &day)
+}
+
+#[tauri::command]
 fn word_bump_mistakes(db: State<Db>, id: String, delta: i64) -> Res<i64> {
     db::bump_mistakes(&lock(&db), &id, delta)
 }
@@ -433,6 +438,7 @@ pub fn run() {
             words_update,
             words_delete,
             word_review,
+            word_review_undo,
             word_bump_mistakes,
             stats_daily,
             stats_bump,

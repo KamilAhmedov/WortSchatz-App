@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nextReview, isLearned, isDue } from "./srs";
 import { editDistance, normalize, searchWords } from "./search";
 import { wordDiff } from "./prompts";
 import { foldGerman } from "../views/practice/types";
 import type { Word } from "./types";
+import { addDays, bestStreak, localDay, streak, todayStat } from "./util";
 
 const fresh = { repetition: 0, interval: 0, easeFactor: 2.5 };
 
@@ -73,5 +74,48 @@ describe("due words", () => {
       steps.push(s.interval);
     }
     expect(steps).toEqual([1, 3, 6, 9, 14, 21, 28, 34, 39, 42]);
+  });
+});
+
+describe("days and streaks", () => {
+  const day = (offset: number) => localDay(addDays(new Date(), offset));
+  const stat = (offset: number, r = 1, p = 0) => ({ date: day(offset), reviewCount: r, practiceCount: p, newWords: 0 });
+  it("a streak counts days in a row; today without activity does not break it", () => {
+    expect(streak([stat(0), stat(-1), stat(-2)])).toBe(3);
+    expect(streak([stat(-1), stat(-2)])).toBe(2);
+    expect(streak([stat(0), stat(-2)])).toBe(1);
+    expect(streak([stat(0, 0, 0), stat(-1)])).toBe(1);
+    expect(streak([stat(-2)])).toBe(0);
+    expect(streak([stat(0, 0, 3)])).toBe(1);
+  });
+  it("the best streak is found anywhere in the history", () => {
+    expect(bestStreak([stat(-10), stat(-9), stat(-8), stat(-7), stat(-3), stat(-2)])).toBe(4);
+    expect(bestStreak([])).toBe(0);
+  });
+  it("a streak survives the clock change (days, not 24-hour steps)", () => {
+    // 29 March 2026, 23 hours in Europe: the days around it are still counted one by one
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 2, 30, 0, 30));
+    const mk = (d: string) => ({ date: d, reviewCount: 1, practiceCount: 0, newWords: 0 });
+    expect(streak([mk("2026-03-30"), mk("2026-03-29"), mk("2026-03-28")])).toBe(3);
+    vi.useRealTimers();
+  });
+  it("today's numbers are those of the local day", () => {
+    expect(todayStat([stat(-1, 5), stat(0, 2)]).reviewCount).toBe(2);
+    expect(todayStat([stat(-1, 5)])).toEqual({ date: day(0), reviewCount: 0, practiceCount: 0, newWords: 0 });
+  });
+  it("the next review lands on a calendar day, also across a clock change", () => {
+    const before = new Date(2026, 2, 28, 21, 0); // evening before the spring change
+    const r = nextReview(3, { repetition: 1, interval: 1, easeFactor: 2.5 }, before);
+    const next = new Date(r.nextReview);
+    expect([next.getFullYear(), next.getMonth(), next.getDate(), next.getHours()]).toEqual([2026, 2, 31, 21]);
+    expect(r.interval).toBe(3);
+  });
+  it("a failed review sends the word back to tomorrow and lowers its ease, never below 1.3", () => {
+    let s = { repetition: 6, interval: 40, easeFactor: 1.35 };
+    const r = nextReview(1, s);
+    expect([r.repetition, r.interval, r.easeFactor]).toEqual([0, 1, 1.3]);
+    s = { repetition: r.repetition, interval: r.interval, easeFactor: r.easeFactor };
+    expect(nextReview(3, s).interval).toBe(1);
   });
 });
