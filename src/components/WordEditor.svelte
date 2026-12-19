@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Sparkles, LoaderCircle, TriangleAlert, WifiOff, KeyRound, Volume2, Check, Plus } from "@lucide/svelte";
+  import { Sparkles, LoaderCircle, TriangleAlert, WifiOff, KeyRound, Volume2, Check, Plus, RefreshCw } from "@lucide/svelte";
   import Modal from "./Modal.svelte";
   import { app, addWord, closeEditor, updateWord, toast, toastError, setPrefs, openSettings } from "../lib/store.svelte";
   import { t, i18n, catName } from "../lib/i18n/index.svelte";
   import { aiErrorText, askJson, withFallback } from "../lib/ai";
-  import { addWordPrompt, readAddWord, MEANING_LANGS, meaningLang } from "../lib/prompts";
+  import { addWordPrompt, readAddWord, sentencePrompt, sentenceLevel, SENTENCE_LEVELS, MEANING_LANGS, meaningLang, type SentenceLevel } from "../lib/prompts";
   import { CATEGORIES, fullWord } from "../lib/util";
   import { speak } from "../lib/speech";
   import type { Article, Word } from "../lib/types";
@@ -27,6 +27,36 @@
   let wordEl: HTMLInputElement | undefined = $state();
 
   let mLang = $state(meaningLang(app.prefs.meaningLang, i18n.lang));
+  let level = $state<SentenceLevel>(sentenceLevel(app.prefs.sentenceLevel));
+  let sentBusy = $state(false);
+
+  function pickLevel(l: SentenceLevel) {
+    level = l;
+    if (app.prefs.sentenceLevel !== l) setPrefs({ sentenceLevel: l });
+  }
+
+  /** Only a new example sentence, at the chosen level (the other fields stay as they are). */
+  async function newSentence() {
+    splitArticle();
+    if (!word.trim()) {
+      toast(t("ed.aiNeedWord"), "warn");
+      wordEl?.focus();
+      return;
+    }
+    sentBusy = true;
+    try {
+      const raw = await withFallback("addWord", (p, model) =>
+        askJson(p, { user: sentencePrompt({ word: word.trim(), article, translation: translation.trim() }, level, sentence.trim()), model, temperature: 0.7, maxTokens: 400 }),
+      );
+      const s = String((raw as any)?.sentence ?? "").trim();
+      if (!s) throw new Error(t("ai.err.empty"));
+      sentence = s;
+    } catch (e) {
+      toast(aiErrorText(e), "bad");
+    } finally {
+      sentBusy = false;
+    }
+  }
 
   const ARTICLES: Article[] = ["der", "die", "das", "none"];
   const allCats = $derived([...new Set([...CATEGORIES, ...app.categories, ...category])]);
@@ -70,7 +100,7 @@
     }
     aiBusy = true;
     try {
-      const raw = await withFallback("addWord", (p, model) => askJson(p, { user: addWordPrompt(word.trim(), mLang), model, temperature: 0.2, maxTokens: 1400 }));
+      const raw = await withFallback("addWord", (p, model) => askJson(p, { user: addWordPrompt(word.trim(), mLang, level), model, temperature: 0.2, maxTokens: 1400 }));
       const r = readAddWord(raw);
       if (r.word && r.word.toLowerCase() === word.trim().toLowerCase()) word = r.word;
       article = r.article;
@@ -192,7 +222,19 @@
       <input id="em" class="input" bind:value={translation} placeholder={t("ed.meaningPh")} />
     </div>
     <div class="field">
-      <label for="es">{t("ed.sentence")}</label>
+      <div class="lblrow">
+        <label for="es">{t("ed.sentence")}</label>
+        <span class="grow"></span>
+        <div class="seg lvl" role="radiogroup" aria-label={t("ed.level")} data-tip={t("ed.levelHint")} data-tip-pos="top">
+          {#each SENTENCE_LEVELS as l (l)}
+            <button class:on={level === l} role="radio" aria-checked={level === l} onclick={() => pickLevel(l)}>{l}</button>
+          {/each}
+        </div>
+        <button class="icon-btn" onclick={newSentence} disabled={sentBusy || aiBusy || !aiReady} aria-label={t("ed.newSentence")}
+          data-tip={!aiReady ? (!app.online ? t("gate.offlineShort") : t("gate.noKey.title")) : t("ed.newSentence")} data-tip-pos="top">
+          {#if sentBusy}<LoaderCircle class="spin" />{:else}<RefreshCw />{/if}
+        </button>
+      </div>
       <textarea id="es" class="textarea" rows="2" bind:value={sentence} placeholder={t("ed.sentencePh")} spellcheck="false"></textarea>
     </div>
     <div class="field">
@@ -239,6 +281,8 @@
   .ai-note { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--amber); background: none; border: none; cursor: default; }
   .ai-note :global(svg) { width: 13px; height: 13px; }
   .mlang { margin-left: auto; }
+  .lblrow { display: flex; align-items: center; gap: 6px; }
+  .lvl button { min-width: 30px; height: 22px; font-size: 10.5px; font-weight: 600; padding: 0 6px; }
   .mlang button { min-width: 34px; font-size: 11.5px; font-weight: 600; }
   .arts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; align-items: center; }
   .artbtn {

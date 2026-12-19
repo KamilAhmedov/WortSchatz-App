@@ -126,7 +126,7 @@
               <div class="alert info"><CircleAlert /><div>{info.existing_version && info.existing_version !== info.version ? fill(T.update, { v: info.existing_version, n: info.version }) : T.reinstall}<code class="where">{info.existing_dir}</code></div></div>
             {/if}
             <div class="seg langs">
-              {#each [["tr", "Türkçe"], ["az", "Azərbaycanca"], ["de", "Deutsch"], ["en", "English"]] as [id, name] (id)}
+              {#each [["tr", "Türkçe"], ["az", "Azərbaycanca"], ["de", "Deutsch"], ["en", "English"], ["ru", "Русский"]] as [id, name] (id)}
                 <button class:on={lang === id} onclick={() => (lang = id as SLang)}>{name}</button>
               {/each}
             </div>

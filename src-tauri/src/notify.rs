@@ -181,6 +181,18 @@ fn texts(lang: &str) -> Texts {
             test_title: "WortSchatz-Erinnerungen funktionieren",
             test_body: "So sehen deine Erinnerungen aus.",
         },
+        "ru" => Texts {
+            due_title: "{n} {w} на повторение",
+            due_body: "Короткое повторение сохранит их в памяти. Это займёт всего несколько минут.",
+            due_body_streak: "Ваша серия: {s} {d}. Продолжите её коротким повторением.",
+            short_body: "Пора сделать сегодняшнее повторение.",
+            streak_title: "Не прерывайте серию в {s} {d}!",
+            streak_body: "Сегодня вы ещё не занимались. Хватит нескольких слов.",
+            open: "Начать повторение",
+            later: "Позже",
+            test_title: "Напоминания WortSchatz работают",
+            test_body: "Так будут выглядеть ваши напоминания.",
+        },
         "az" => Texts {
             due_title: "{n} söz səni gözləyir",
             due_body: "Qısa bir təkrar onları təzə saxlayır. Cəmi bir neçə dəqiqə çəkir.",
@@ -205,6 +217,16 @@ fn texts(lang: &str) -> Texts {
             test_title: "WortSchatz hatırlatmaları çalışıyor",
             test_body: "Hatırlatmaların böyle görünecek.",
         },
+    }
+}
+
+/// Russian nouns after a number: 1 слово, 2 слова, 5 слов, 21 слово, 11 слов.
+fn ru_plural(n: i64, one: &'static str, few: &'static str, many: &'static str) -> &'static str {
+    let n = n.unsigned_abs();
+    match (n % 10, n % 100) {
+        (1, r) if r != 11 => one,
+        (2..=4, r) if !(12..=14).contains(&r) => few,
+        _ => many,
     }
 }
 
@@ -286,7 +308,12 @@ fn decide(kind: &str, r: &Reminders, s: &db::Summary, now_min: u32, weekday: u8,
         return None;
     }
     let t = texts(lang);
-    let fill = |x: &str| x.replace("{n}", &s.due.to_string()).replace("{s}", &s.streak.to_string());
+    let fill = |x: &str| {
+        x.replace("{n}", &s.due.to_string())
+            .replace("{s}", &s.streak.to_string())
+            .replace("{w}", ru_plural(s.due, "слово", "слова", "слов"))
+            .replace("{d}", ru_plural(s.streak, "день", "дня", "дней"))
+    };
     if kind == "seri" {
         return (s.today_activity == 0 && s.streak > 0).then(|| (fill(t.streak_title), fill(t.streak_body)));
     }
@@ -373,6 +400,13 @@ mod tests {
         assert!(decide("saat", &r, &sum(40, 5, 0), 19 * 60, 3, "tr").is_none());
         let keep_on = Reminders { skip_if_done_today: false, ..r.clone() };
         assert!(decide("saat", &keep_on, &sum(40, 5, 0), 19 * 60, 3, "tr").is_some());
+        // Russian: the noun follows the number
+        let (t, b) = decide("saat", &r, &sum(3, 0, 21), 19 * 60, 3, "ru").unwrap();
+        assert_eq!(t, "3 слова на повторение");
+        assert!(b.contains("21 день"));
+        assert_eq!(decide("saat", &r, &sum(11, 0, 0), 19 * 60, 3, "ru").unwrap().0, "11 слов на повторение");
+        assert_eq!(decide("saat", &r, &sum(1, 0, 0), 19 * 60, 3, "ru").unwrap().0, "1 слово на повторение");
+        assert_eq!(decide("seri", &r, &sum(5, 0, 5), 21 * 60, 3, "ru").unwrap().0, "Не прерывайте серию в 5 дней!");
         // turned off → quiet
         assert!(decide("saat", &Reminders::default(), &sum(12, 0, 0), 19 * 60, 3, "tr").is_none());
     }

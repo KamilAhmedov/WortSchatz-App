@@ -12,6 +12,7 @@ export const MEANING_LANGS = [
   { id: "tr", name: "Türkçe", en: "Turkish" },
   { id: "az", name: "Azərbaycanca", en: "Azerbaijani" },
   { id: "en", name: "English", en: "English" },
+  { id: "ru", name: "Русский", en: "Russian" },
 ] as const;
 export type MeaningLang = (typeof MEANING_LANGS)[number]["id"];
 
@@ -28,7 +29,21 @@ export function meaningLang(pref: string | undefined, ui: string): MeaningLang {
 
 /* ---------------------------------------------------------------- add word */
 
-export function addWordPrompt(word: string, lang: string) {
+/** How hard the example sentence of a new word may be. */
+export const SENTENCE_LEVELS = ["A1", "A2", "B1", "B2", "C1"] as const;
+export type SentenceLevel = (typeof SENTENCE_LEVELS)[number];
+const SENTENCE_RULES: Record<SentenceLevel, string> = {
+  A1: "Level A1: Präsens only, one short main clause of 4-8 words, only the most basic everyday words around the target word.",
+  A2: "Level A2: Präsens or Perfekt, 6-10 words, at most one simple clause with und/aber/weil, everyday vocabulary.",
+  B1: "Level B1: 8-14 words, a subordinate clause (weil, dass, wenn, obwohl) is welcome, common vocabulary.",
+  B2: "Level B2: 10-18 words, richer structures (Relativsatz, Passiv, Konjunktiv II) where they fit naturally.",
+  C1: "Level C1: 12-22 words, idiomatic, precise and stylistically mature, as in a good newspaper or novel.",
+};
+export function sentenceLevel(v: unknown): SentenceLevel {
+  return (SENTENCE_LEVELS as readonly string[]).includes(String(v)) ? (v as SentenceLevel) : "A2";
+}
+
+export function addWordPrompt(word: string, lang: string, level: SentenceLevel = "A2") {
   const L = langEn(lang);
   return `You are a native German vocabulary expert. Give the facts for this German word as one JSON object.
 
@@ -39,7 +54,7 @@ JSON format:
   "word": "the word in its dictionary form, nouns capitalised, WITHOUT the article",
   "article": "der" | "die" | "das" | "none",
   "translation": "meaning(s) in ${L}, by the rules below",
-  "sentence": "a natural German example sentence that uses the word",
+  "sentence": "ONE German example sentence, by the sentence rules below",
   "grammarInfo": "a SHORT, complete grammar note, by the rules below",
   "category": "the best fitting one of: ${CATEGORIES.join(", ")}"
 }
@@ -50,6 +65,8 @@ translation rules:
 - If the word has other genuinely different, common meanings, add them separated by commas (at most 4). One meaning only? Write only that.
 - Do not repeat near-synonyms; only truly different meanings.
 
+${sentenceRules(level)}
+
 grammarInfo rules (one line, short, no filler):
 - Noun: the plural. Example: "Plural: die Häuser" (no plural: "Plural: -")
 - Verb: Partizip II with its auxiliary; if irregular, Präteritum too. Example: "Partizip II: gegangen (sein) · Präteritum: ging"
@@ -58,6 +75,27 @@ grammarInfo rules (one line, short, no filler):
   separable verb ("trennbar"), the preposition it takes ("warten auf + Akk."), the case it requires ("helfen + Dativ"), plural only ("nur Plural").
 - If there is no such special rule, write nothing extra.
 - "article" is "none" for everything that is not a noun.`;
+}
+
+function sentenceRules(level: SentenceLevel) {
+  return `sentence rules (the sentence must TEACH the word):
+- One complete sentence that a native speaker would really say or write in daily life. It must make logical sense in the real world: no absurd, surreal or contradictory combinations.
+- Use the word in its MAIN meaning (the first meaning in "translation"), correctly inflected for this sentence.
+- The context must make the meaning clear: someone who does not know the word could guess it from the rest of the sentence. A sentence that would work with almost any other word (e.g. "Das ist ein Fenster.", "Ich mag das Fenster.", "Ich sehe den Hund.") is FORBIDDEN.
+- Every other word in the sentence is simpler and more common than the target word.
+- Flawless grammar: correct article, case, word order and verb ending.
+- No names of real people, no lists, no quotation marks, no translation, no explanation.
+- ${SENTENCE_RULES[level]}
+- Check before answering: is the sentence natural, true to life and clearly about the meaning of the word? If not, write a better one.`;
+}
+
+/** Only a new example sentence, for a word whose other fields are already there. */
+export function sentencePrompt(w: { word: string; article: Article; translation: string }, level: SentenceLevel, avoid: string) {
+  return `You are a native German teacher. Write one new example sentence for this German word as JSON: {"sentence": "..."}
+
+Word: "${fullWord(w as Word)}" (meaning: ${w.translation || "?"})
+${avoid ? `Do NOT repeat or paraphrase this earlier sentence: "${avoid}"\n` : ""}
+${sentenceRules(level)}`;
 }
 
 export interface AddWordResult {
@@ -370,7 +408,7 @@ If the user EXPLICITLY wants to add a new word, append exactly this block at the
 word: the German word (nouns capitalised, without article)
 article: der or die or das or none
 translation: the meaning in ${L} (main meaning first, 2-4 meanings separated by commas if needed)
-sentence: a short German example sentence with the word
+sentence: one natural German sentence a native speaker would really say, whose context makes the meaning of the word clear
 grammar: noun → "Plural: die …"; verb → "Partizip II: … (haben/sein)"; add an important rule after " · " if there is one
 category: Genel or Seyahat or Yiyecek/İçecek or Fiiller or Sıfatlar or Zaman/Mekan or Meslekler or Aile/İnsanlar or Vücut/Sağlık or Ev/Eşyalar
 >>>

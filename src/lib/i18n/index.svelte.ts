@@ -7,27 +7,29 @@ import tr, { type Key } from "./tr";
 import en from "./en";
 import de from "./de";
 import az from "./az";
+import ru from "./ru";
 
-export type Lang = "tr" | "en" | "de" | "az";
+export type Lang = "tr" | "en" | "de" | "az" | "ru";
 export type { Key };
 
-const DICTS = { tr, en, de, az } as const;
+const DICTS = { tr, en, de, az, ru } as const;
 
 export const LANGS: { id: Lang; name: string; flag: string }[] = [
   { id: "tr", name: "Türkçe", flag: "TR" },
   { id: "az", name: "Azərbaycanca", flag: "AZ" },
   { id: "de", name: "Deutsch", flag: "DE" },
   { id: "en", name: "English", flag: "EN" },
+  { id: "ru", name: "Русский", flag: "RU" },
 ];
 
-const LOCALES: Record<Lang, string> = { tr: "tr-TR", en: "en-GB", de: "de-DE", az: "az-Latn-AZ" };
+const LOCALES: Record<Lang, string> = { tr: "tr-TR", en: "en-GB", de: "de-DE", az: "az-Latn-AZ", ru: "ru-RU" };
 
 /** First start: the Windows display language (WebView2 reports it), English otherwise. */
 export function detectLang(): Lang {
   const list = typeof navigator !== "undefined" ? [...(navigator.languages || []), navigator.language] : [];
   for (const l of list) {
     const p = String(l || "").toLowerCase().slice(0, 2);
-    if (p === "tr" || p === "de" || p === "az" || p === "en") return p;
+    if (p === "tr" || p === "de" || p === "az" || p === "en" || p === "ru") return p;
   }
   return "en";
 }
@@ -52,7 +54,17 @@ export const i18n = {
 export function t(key: Key | string, vars?: Record<string, string | number | null | undefined>): string {
   const d = DICTS[state.lang] as Record<string, string>;
   let s = d[key] ?? (tr as Record<string, string>)[key] ?? key;
-  if (vars) for (const k in vars) s = s.split(`{${k}}`).join(String(vars[k] ?? ""));
+  if (vars) {
+    // "{n|слово|слова|слов}": the noun form that goes with the number (languages that need it)
+    s = s.replace(/\{(\w+)\|([^{}]*)\}/g, (m, k: string, forms: string) => {
+      const n = Number(vars[k]);
+      if (!Number.isFinite(n)) return m;
+      const f = forms.split("|");
+      const cat = new Intl.PluralRules(LOCALES[state.lang]).select(n);
+      return (cat === "one" ? f[0] : cat === "few" ? f[1] : f[2]) ?? f[f.length - 1];
+    });
+    for (const k in vars) s = s.split(`{${k}}`).join(String(vars[k] ?? ""));
+  }
   return s;
 }
 

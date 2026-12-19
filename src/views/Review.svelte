@@ -2,7 +2,7 @@
   import { Volume2, Pencil, Undo2, ListOrdered, PartyPopper, Dumbbell, House, Coffee, Plus, RotateCw, Frown, Brain, ThumbsUp, Zap, PanelRightClose, PanelRightOpen, Shuffle, Copy, Check } from "@lucide/svelte";
   import { app, go, openEditor, reviewWord, undoReview, setPrefs, toast, toastError } from "../lib/store.svelte";
   import { t, relDay, fmtNum, catName } from "../lib/i18n/index.svelte";
-  import { nextReview, previewIntervals, learnPercent, type Grade } from "../lib/srs";
+  import { nextReview, previewIntervals, learnPercent, srsConfig, type Grade } from "../lib/srs";
   import { fullWord, localDay } from "../lib/util";
   import { speak } from "../lib/speech";
   import type { Word } from "../lib/types";
@@ -25,7 +25,8 @@
   const card = $derived(byId.get(queue[index] ?? ""));
   const done = $derived(index >= queue.length);
   const front = $derived(app.prefs.reviewFront ?? "german");
-  const preview = $derived(card ? previewIntervals(card) : null);
+  const srs = $derived(srsConfig(app.prefs.srs));
+  const preview = $derived(card ? previewIntervals(card, srs) : null);
   const left = $derived(Math.max(0, queue.length - index));
   const nextDue = $derived.by(() => {
     let min: string | null = null;
@@ -73,7 +74,7 @@
     if (!card || busy) return;
     busy = true;
     const before = { ...card };
-    const s = nextReview(g, card);
+    const s = nextReview(g, card, new Date(), srs);
     try {
       const day = localDay();
       await reviewWord(card.id, s, g === 1);

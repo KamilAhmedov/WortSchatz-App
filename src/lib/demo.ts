@@ -112,7 +112,7 @@ export async function demoCall<T>(cmd: string, a: Record<string, any>): Promise<
     switch (cmd) {
       case "app_info":
         return {
-          version: "1.0.6", dataDir: "C:\\Users\\Demo\\Documents\\WortSchatz",
+          version: "1.0.7", dataDir: "C:\\Users\\Demo\\Documents\\WortSchatz",
           dbFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\wortschatz.db", dbSize: 182_272,
           prefsFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\ayarlar.json",
           keysFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\anahtarlar.dat",

@@ -7,18 +7,20 @@
   import { t, i18n, fmtDateTime } from "../lib/i18n/index.svelte";
   import { api } from "../lib/api";
   import { aiErrorText, askJson, withFallback } from "../lib/ai";
-  import { GENRES, LENGTHS, LEVELS, STORY_MODES, meaningLang, pickStoryWords, storyPrompt, storySystem, type Genre, type Length, type Level, type StoryMode } from "../lib/prompts";
+  import { GENRES, LENGTHS, LEVELS, MEANING_LANGS, STORY_MODES, meaningLang, pickStoryWords, storyPrompt, storySystem, type Genre, type Length, type Level, type StoryMode } from "../lib/prompts";
   import { shuffle, fullWord } from "../lib/util";
   import { speak, stop } from "../lib/speech";
   import type { Story, StoryData, Word } from "../lib/types";
 
-  const saved = (app.prefs.storyCfg ?? {}) as Partial<{ level: Level; genre: Genre; length: Length; mode: StoryMode; count: number; glossary: boolean }>;
+  const saved = (app.prefs.storyCfg ?? {}) as Partial<{ level: Level; genre: Genre; length: Length; mode: StoryMode; count: number; glossary: boolean; lang: string }>;
   let level = $state<Level>(saved.level ?? "A2");
   let genre = $state<Genre>(saved.genre ?? "daily");
   let length = $state<Length>(saved.length ?? "medium");
   let mode = $state<StoryMode>(saved.mode ?? "AUTO");
   let count = $state(saved.count ?? 6);
   let glossary = $state(saved.glossary ?? true);
+  // the language of the translation and the glossary: its own choice, else the meaning language
+  let trLang = $state<string>(meaningLang(saved.lang ?? app.prefs.meaningLang, i18n.lang));
 
   let stories = $state<Story[]>([]);
   let current = $state<Story | null>(null);
@@ -45,8 +47,8 @@
     }
     error = "";
     busy = true;
-    setPrefs({ storyCfg: { level, genre, length, mode, count, glossary } });
-    const lang = meaningLang(app.prefs.meaningLang, i18n.lang);
+    setPrefs({ storyCfg: { level, genre, length, mode, count, glossary, lang: trLang } });
+    const lang = trLang;
     const targets: Word[] = (mode === "HARD" ? pool.slice(0, count * 2) : shuffle(pool)).slice(0, count);
     try {
       const raw = await withFallback("story", (p, model) =>
@@ -138,6 +140,10 @@
     <div class="field">
       <label for="sl">{t("st.length")}</label>
       <Select id="sl" bind:value={length} options={LENGTHS.map((l) => ({ value: l.id, label: t(`st.len.${l.id}`) }))} />
+    </div>
+    <div class="field">
+      <label for="stl">{t("st.trLang")}</label>
+      <Select id="stl" bind:value={trLang} options={MEANING_LANGS.map((l) => ({ value: l.id, label: l.name }))} />
     </div>
     <div class="field">
       <label for="sm">{t("st.words")}</label>

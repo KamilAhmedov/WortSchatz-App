@@ -1,5 +1,5 @@
 /* The installer is its own small page, so it carries its own few words. */
-export type SLang = "tr" | "en" | "de" | "az";
+export type SLang = "tr" | "en" | "de" | "az" | "ru";
 
 const tr = {
   title: "WortSchatz Kurulum",
@@ -210,7 +210,59 @@ const az: Texts = {
   openFolder: "Qovluğu aç",
 };
 
-export const TEXTS: Record<SLang, Texts> = { tr, en, de, az };
+const ru: Texts = {
+  title: "Установка WortSchatz",
+  utitle: "Удаление WortSchatz",
+  hello: "Добро пожаловать в WortSchatz",
+  helloSub: "Приложение для изучения немецких слов без интернета. Установка занимает несколько секунд и не требует прав администратора.",
+  update: "На этом компьютере установлена версия {v}. Она будет обновлена до версии {n}, ваши слова сохранятся.",
+  reinstall: "WortSchatz уже установлен. Повторная установка не затронет ваши слова.",
+  lang: "Язык",
+  dir: "Папка установки",
+  change: "Изменить…",
+  browse: "Выберите папку установки",
+  desktop: "Ярлык на рабочем столе",
+  startMenu: "Добавить в меню «Пуск»",
+  data: "Ваши слова хранятся здесь",
+  dataHint: "Эта папка не удаляется, даже если удалить приложение.",
+  size: "Нужно места: около {n} МБ",
+  install: "Установить",
+  updateBtn: "Обновить",
+  cancel: "Отмена",
+  installing: "Установка…",
+  s_copy: "Копирование файла приложения",
+  s_shortcuts: "Создание ярлыков",
+  s_register: "Регистрация в Windows",
+  s_files: "Удаление файлов приложения",
+  done: "Установка завершена",
+  doneSub: "WortSchatz готов. Его также можно открыть значком на рабочем столе или в меню «Пуск».",
+  launch: "Открыть WortSchatz",
+  close: "Закрыть",
+  running: "WortSchatz сейчас открыт. Чтобы продолжить, сначала закройте приложение.",
+  s_close: "Закрытие WortSchatz",
+  runTitle: "WortSchatz сейчас открыт",
+  runHint: "Если продолжить, установщик сам закроет его. Слова сохраняются после каждого изменения, поэтому ничего не потеряется. Можно также сначала закрыть его самому.",
+  closeUpdate: "Закрыть и обновить",
+  closeInstall: "Закрыть и установить",
+  closeUninstall: "Закрыть и удалить",
+  retry: "Повторить",
+  notAbsolute: "Выберите полный путь к папке (например, C:\\Programs\\WortSchatz).",
+  notInstalled: "Похоже, WortSchatz не установлен на этом компьютере.",
+  failed: "Что-то пошло не так",
+  uhello: "Удалить WortSchatz?",
+  uhelloSub: "Будут удалены приложение, ярлыки и запись в Windows.",
+  keep: "Ваши слова и резервные копии не удаляются",
+  keepHint: "Они остаются в папке «Документы»; после повторной установки вы продолжите с того же места.",
+  wipe: "Удалить также настройки и API-ключи",
+  wipeHint: "Слова, статистика и резервные копии всё равно сохранятся.",
+  uninstall: "Удалить",
+  uninstalling: "Удаление…",
+  udone: "WortSchatz удалён",
+  udoneSub: "Ваши слова по-прежнему находятся в этой папке:",
+  openFolder: "Открыть папку",
+};
+
+export const TEXTS: Record<SLang, Texts> = { tr, en, de, az, ru };
 
 export function detect(saved?: string | null): SLang {
   if (saved && saved in TEXTS) return saved as SLang;

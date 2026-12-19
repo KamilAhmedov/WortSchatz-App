@@ -617,7 +617,7 @@ pub async fn setup_install(app: AppHandle, dir: String, desktop: bool, start_men
     })
     .await
     .map_err(|e| e.to_string())??;
-    if let Some(l) = lang.filter(|l| ["tr", "en", "de", "az"].contains(&l.as_str())) {
+    if let Some(l) = lang.filter(|l| ["tr", "en", "de", "az", "ru"].contains(&l.as_str())) {
         let mut p = crate::paths::read_prefs();
         p["lang"] = serde_json::Value::String(l);
         let _ = crate::paths::write_prefs(&p);

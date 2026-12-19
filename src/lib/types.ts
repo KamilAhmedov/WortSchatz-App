@@ -157,9 +157,13 @@ export type Provider = "gemini" | "groq";
 export type AiTask = "addWord" | "story" | "practice" | "chat";
 
 export interface Prefs {
-  lang?: "tr" | "en" | "de" | "az";
+  lang?: "tr" | "en" | "de" | "az" | "ru";
   theme?: "dark" | "light" | "system";
   meaningLang?: string;
+  /** CEFR level of the example sentences AI writes for new words. */
+  sentenceLevel?: string;
+  /** Review intervals: the first three steps in days and the longest interval. */
+  srs?: { steps: [number, number, number]; max: number };
   sidebarCollapsed?: boolean;
   reducedMotion?: boolean;
   fontScale?: number;

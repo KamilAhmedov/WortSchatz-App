@@ -119,3 +119,41 @@ describe("days and streaks", () => {
     expect(nextReview(3, s).interval).toBe(1);
   });
 });
+
+describe("review frequency setting", async () => {
+  const { nextReview, srsConfig, goodPath, SRS_PRESETS, DEFAULT_SRS } = await import("./srs");
+  it("the default is the web app's schedule: 1 → 3 → 6 days, then up to 60", () => {
+    expect(goodPath(DEFAULT_SRS, 3)).toEqual([1, 3, 6]);
+    expect(goodPath(srsConfig(undefined), 3)).toEqual([1, 3, 6]);
+    // "Good" climbs to 70% of the maximum (42 days), "Easy" up to the maximum itself
+    expect(Math.max(...goodPath(DEFAULT_SRS, 40))).toBe(42);
+    let e = { repetition: 0, interval: 1, easeFactor: 2.5 };
+    for (let i = 0; i < 30; i++) e = nextReview(4, e, new Date(), DEFAULT_SRS);
+    expect(e.interval).toBe(60);
+  });
+  it("a new word always comes back tomorrow after its first answer", () => {
+    for (const c of Object.values(SRS_PRESETS)) {
+      const cfg = srsConfig(c);
+      for (const g of [1, 2, 3, 4] as const) expect(nextReview(g, { repetition: 0, interval: 1, easeFactor: 2.5 }, new Date(), cfg).interval).toBe(1);
+    }
+  });
+  it("own steps and the longest interval are kept, and bad values are made safe", () => {
+    const cfg = srsConfig({ steps: [2, 5, 9], max: 90 });
+    expect(goodPath(cfg, 3)).toEqual([2, 5, 9]);
+    expect(Math.max(...goodPath(cfg, 60))).toBe(63);
+    expect(srsConfig({ steps: [5, 2, 0], max: 7 })).toEqual({ steps: [5, 5, 5], max: 60 });
+    expect(srsConfig({ steps: [1, 3, 400], max: 30 }).steps).toEqual([1, 3, 30]);
+    expect(srsConfig({ steps: ["x", 3, 6], max: 60 }).steps).toEqual([1, 3, 6]);
+    // a long interval never grows past the maximum, even with "Easy"
+    let s = { repetition: 9, interval: 300, easeFactor: 2.5 };
+    s = { ...s, ...nextReview(4, s, new Date(), srsConfig({ steps: [1, 3, 6], max: 30 })) };
+    expect(s.interval).toBe(30);
+  });
+});
+
+describe("review frequency presets", async () => {
+  const { srsConfig, SRS_PRESETS } = await import("./srs");
+  it("every preset survives the safety check unchanged", () => {
+    for (const c of Object.values(SRS_PRESETS)) expect(srsConfig(c)).toEqual({ steps: [...c.steps], max: c.max });
+  });
+});
