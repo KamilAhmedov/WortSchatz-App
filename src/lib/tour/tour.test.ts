@@ -111,4 +111,45 @@ describe("tour state", () => {
     expect(saves.at(-1)?.step).toBe("two");
     expect(tourInfo().paused).toBe(true);
   });
+  it("left-out steps are passed by, counted out, and Back goes past them too", async () => {
+    let empty = true;
+    const mini: TourConfig<TourHostBase> = {
+      ...cfg, chapters: ["a", "b"],
+      steps: [{ id: "one", ch: "a" }, { id: "two", ch: "a", skip: () => empty }, { id: "three", ch: "b" }],
+    };
+    const saves: TourState[] = [];
+    initTour(mini, host(saves), {});
+    startTour();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(document.querySelector(".tour-count")?.textContent).toBe("1 / 2");
+    (document.querySelector('.tour-root [data-tour="next"]') as HTMLElement).click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(saves.at(-1)?.step).toBe("three");
+    expect(document.querySelector(".tour-count")?.textContent).toBe("2 / 2");
+    expect(saves.at(-1)?.seen).toEqual(["a"]);
+    (document.querySelector('.tour-root [data-tour="back"]') as HTMLElement).click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(saves.at(-1)?.step).toBe("one");
+    empty = false;
+    (document.querySelector('.tour-root [data-tour="next"]') as HTMLElement).click();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(saves.at(-1)?.step).toBe("two");
+  });
+  it("a variant text is used when it exists, and closing runs the app's tidy-up", async () => {
+    let closed = 0;
+    const texts: Record<string, string> = { "tour.steps.one.empty.t": "Empty title" };
+    const mini: TourConfig<TourHostBase> = {
+      ...cfg, chapters: ["a"], onClose: () => closed++,
+      t: (k, p) => texts[k] ?? cfg.t(k, p),
+      steps: [{ id: "one", ch: "a", variant: () => "empty" }],
+    };
+    initTour(mini, host([]), {});
+    startTour();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(document.querySelector(".tour-title")?.textContent).toBe("Empty title");
+    // the body has no variant: the usual text stays
+    expect(document.querySelector(".tour-body")?.textContent).toBe(cfg.t("tour.steps.one.b"));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(closed).toBe(1);
+  });
 });

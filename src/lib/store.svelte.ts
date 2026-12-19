@@ -223,7 +223,7 @@ export async function deleteWords(ids: string[]) {
 export async function undoReview(before: Word, day: string) {
   const w = await api.wordReviewUndo(before.id, {
     repetition: before.repetition, interval: before.interval, easeFactor: before.easeFactor, nextReview: before.nextReview,
-    mistakes: before.mistakes, reviews: before.reviews, lastReview: before.lastReview, difficultyLevel: before.difficultyLevel,
+    mistakes: before.mistakes, reviews: before.reviews, lapses: before.lapses, lastReview: before.lastReview, difficultyLevel: before.difficultyLevel,
   }, day);
   replaceWords([w]);
   await reloadStats().catch(() => {});

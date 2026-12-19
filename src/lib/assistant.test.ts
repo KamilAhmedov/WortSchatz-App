@@ -6,7 +6,7 @@ let n = 0;
 const w = (word: string, article: Word["article"], translation: string, extra: Partial<Word> = {}): Word => ({
   id: `w${++n}`, word, article, translation, sentence: "", grammarInfo: "", category: ["Genel"],
   repetition: 0, interval: 0, easeFactor: 2.5, nextReview: "2099-01-01T00:00:00Z", difficultyLevel: 0,
-  mistakes: 0, reviews: 0, lastReview: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...extra,
+  mistakes: 0, reviews: 0, lapses: 0, lastReview: null, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", ...extra,
 });
 const words = [
   w("Haus", "das", "ev", { mistakes: 3, category: ["Ev/Eşyalar"] }),

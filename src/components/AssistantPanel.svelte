@@ -76,6 +76,21 @@
     return () => { window.removeEventListener("mousedown", close, true); window.removeEventListener("keydown", esc, true); };
   });
 
+  /* Esc closes the panel when the keyboard is with it (inside it, on its title-bar button, or
+     nowhere in particular); a dialog, a menu or a page's own Esc comes first */
+  $effect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".backdrop, .sel-menu")) return;
+      const ae = document.activeElement as HTMLElement | null;
+      const ours = !ae || ae === document.body || !!ae.closest('[data-tour="assistant-panel"], [data-tour="assistant"]');
+      if (!ours) return;
+      e.preventDefault();
+      app.assistantOpen = false;
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  });
+
   async function scrollDown() {
     await tick();
     listEl?.scrollTo({ top: listEl.scrollHeight, behavior: "smooth" });

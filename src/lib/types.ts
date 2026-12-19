@@ -15,6 +15,8 @@ export interface Word {
   difficultyLevel: number;
   mistakes: number;
   reviews: number;
+  /** failed reviews; the difficulty is lapses / reviews */
+  lapses: number;
   lastReview: string | null;
   createdAt: string;
   updatedAt: string;

@@ -46,8 +46,13 @@ export interface TourStep<H extends TourHostBase = TourHostBase> {
   prepare?: (h: H) => Promise<void> | void;
   /** re-applied while the target is missing (a panel that was closed) */
   keep?: (h: H) => void;
-  /** a small task: done when check() is true, the tour goes on once settle() is true */
-  tryIt?: { check: () => boolean; settle?: () => boolean };
+  /** a small task: done when check() is true, the tour goes on once settle() is true.
+   *  `when` false: no task this time (nothing to try on); `advance` false: stay, so the result can be looked at */
+  tryIt?: { check: () => boolean; settle?: () => boolean; when?: () => boolean; advance?: boolean };
+  /** left out this time (what it shows does not exist yet, e.g. no words); "Next" and "Back" pass it by */
+  skip?: () => boolean;
+  /** other texts for a different situation: tour.steps.<id>.<variant>.t / .b (e.g. "empty") */
+  variant?: () => string | undefined;
   /** tidy up when the step is left */
   leave?: () => void;
   /** the light moves with the mouse: the card stays where it is while it does not cover the light */
@@ -71,6 +76,8 @@ export interface TourConfig<H extends TourHostBase> {
   escOwners?: string;
   /** parts that use the arrow keys and Enter themselves */
   keyOwners?: string;
+  /** the tour closed (paused, ended, finished): undo what the steps changed for it, e.g. a panel opened */
+  onClose?: () => void;
   icons: { welcome: string; done: string; pointer: string; close: string };
 }
 
@@ -132,8 +139,43 @@ let lastKeep = 0;
 /** the step the card was last placed for (a steady step keeps it there) */
 let cardFor = -1;
 let preparing = false;
+/** the step's part was on screen in this step (so it missing now means the person went elsewhere) */
+let hadTarget = false;
+let lostSince = 0;
+let lost = false;
 
 const steps = () => cfg?.steps ?? [];
+const skipped = (s: TourStep | undefined) => {
+  try {
+    return !!s?.skip?.();
+  } catch {
+    return false;
+  }
+};
+/** the steps shown this time, for the counter and the dots */
+const live = () => steps().filter((s) => !skipped(s));
+/** from `i` in direction `d`, the first step that is not left out (-1 if none) */
+function nextLive(i: number, d: 1 | -1) {
+  for (let j = i; j >= 0 && j < steps().length; j += d) if (!skipped(steps()[j])) return j;
+  return -1;
+}
+function activeTry(step: TourStep | undefined) {
+  const t = step?.tryIt;
+  if (!t) return undefined;
+  try {
+    return t.when && !t.when() ? undefined : t;
+  } catch {
+    return t;
+  }
+}
+function textKey(step: TourStep, part: "t" | "b") {
+  const v = step.variant?.();
+  if (v) {
+    const k = `tour.steps.${step.id}.${v}.${part}`;
+    if (tt(k) !== k) return k;
+  }
+  return `tour.steps.${step.id}.${part}`;
+}
 const chapters = () => cfg?.chapters ?? [];
 const tt = (key: string, params?: Record<string, string | number>) => cfg?.t(key, params) ?? key;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -192,14 +234,16 @@ export function maybeWelcome(): void {
 export function startTour(chapter?: string): void {
   if (!host) return;
   const i = chapter ? steps().findIndex((s) => s.ch === chapter) : 0;
-  index = Math.max(0, i);
+  const j = nextLive(Math.max(0, i), 1);
+  index = j < 0 ? Math.max(0, i) : j;
   open("step");
 }
 
 export function resumeTour(): void {
   const i = state.step ? steps().findIndex((s) => s.id === state.step) : -1;
   if (i < 0) return startTour();
-  index = i;
+  const j = nextLive(i, 1);
+  index = j < 0 ? i : j;
   open("step");
 }
 
@@ -240,7 +284,15 @@ function open(m: "welcome" | "step" | "finish") {
 }
 
 function close() {
+  const was = mode;
   mode = "off";
+  if (was === "step" || was === "finish") {
+    try {
+      cfg?.onClose?.();
+    } catch {
+      /* ignore */
+    }
+  }
   cancelAnimationFrame(raf);
   window.clearInterval(backup);
   window.removeEventListener("keydown", onKey, true);
@@ -253,6 +305,9 @@ async function enterStep() {
   const step = steps()[index];
   if (!step || !host) return;
   preparing = true;
+  hadTarget = false;
+  lost = false;
+  lostSince = 0;
   tryDone = false;
   settleAt = 0;
   target = null;
@@ -269,6 +324,7 @@ async function enterStep() {
   if (steps()[index] !== step || mode !== "step") return;
   preparing = false;
   target = findTarget(step);
+  if (target) hadTarget = true;
   reveal(target?.[0] ?? null);
   draw();
   place();
@@ -316,13 +372,15 @@ function go(to: number) {
   } catch {
     /* ignore */
   }
-  if (to >= steps().length) {
-    if (from) markSeen(from.ch);
+  const d: 1 | -1 = to >= index ? 1 : -1;
+  let dest = to >= steps().length ? -1 : nextLive(Math.max(0, to), d);
+  if (dest < 0 && d === -1) dest = nextLive(index, 1); // nothing before: stay
+  if (dest < 0 || to >= steps().length) {
+    for (let j = index; j < steps().length; j++) markSeen(steps()[j].ch);
     return finish();
   }
-  const next = steps()[Math.max(0, to)];
-  if (from && next && next.ch !== from.ch && to > index) markSeen(from.ch);
-  index = Math.max(0, to);
+  if (d === 1) for (let j = index; j < dest; j++) if (steps()[j].ch !== steps()[dest].ch) markSeen(steps()[j].ch);
+  index = dest;
   void enterStep();
 }
 
@@ -335,7 +393,7 @@ function skipChapter() {
     /* ignore */
   }
   markSeen(ch);
-  const nextIdx = steps().findIndex((s, i) => i > index && s.ch !== ch);
+  const nextIdx = steps().findIndex((s, i) => i > index && s.ch !== ch && !skipped(s));
   if (nextIdx < 0) finish();
   else {
     index = nextIdx;
@@ -411,26 +469,30 @@ function draw() {
   }
   const step = steps()[index];
   if (!step) return;
-  const all = steps();
+  const all = live();
+  const at = Math.max(0, all.indexOf(step));
   const inCh = all.filter((s) => s.ch === step.ch);
   const pos = inCh.indexOf(step);
   const chNo = chapters().indexOf(step.ch) + 1;
-  const last = index === all.length - 1;
-  const tryText = step.tryIt ? tt(`tour.steps.${step.id}.try`) : "";
+  const last = nextLive(index + 1, 1) < 0;
+  const tryIt = activeTry(step);
+  const tryText = tryIt ? tt(`tour.steps.${step.id}.try`) : "";
+  const first = nextLive(index - 1, -1) < 0;
   card.innerHTML = `
-    <div class="tour-bar"><i style="width:${((index + 1) / all.length) * 100}%"></i></div>
+    <div class="tour-bar"><i style="width:${((at + 1) / all.length) * 100}%"></i></div>
     <div class="tour-head">
       <span class="tour-chap">${chNo} · ${esc(chapterName(step.ch))}</span>
-      <span class="tour-count">${index + 1} / ${all.length}</span>
+      <span class="tour-count">${at + 1} / ${all.length}</span>
       <button type="button" class="tour-x" data-tour="pause" title="${esc(tt("tour.pause"))}">${ic.close}</button>
     </div>
-    <h3 class="tour-title">${esc(tt(`tour.steps.${step.id}.t`))}</h3>
-    <p class="tour-body">${fmt(tt(`tour.steps.${step.id}.b`))}</p>
-    ${step.tryIt ? `<div class="tour-try ${tryDone ? "done" : ""}">${tryDone ? ic.done : ic.pointer}<span>${fmt(tryDone ? tt("tour.tryDone") : tryText)}</span></div>` : ""}
+    <h3 class="tour-title">${esc(tt(textKey(step, "t")))}</h3>
+    <p class="tour-body">${fmt(tt(textKey(step, "b")))}</p>
+    ${lost ? `<div class="tour-lost"><span>${esc(tt("tour.lost"))}</span><button type="button" class="tour-btn ghost" data-tour="again">${esc(tt("tour.showMe"))}</button></div>` : ""}
+    ${tryIt ? `<div class="tour-try ${tryDone ? "done" : ""}">${tryDone ? ic.done : ic.pointer}<span>${fmt(tryDone ? tt("tour.tryDone") : tryText)}</span></div>` : ""}
     <div class="tour-foot">
       <span class="tour-dots">${inCh.map((_, i) => `<i class="${i === pos ? "on" : i < pos ? "past" : ""}"></i>`).join("")}</span>
       <span class="tour-grow"></span>
-      ${index > 0 ? `<button type="button" class="tour-btn ghost" data-tour="back">${esc(tt("tour.back"))}</button>` : ""}
+      ${!first ? `<button type="button" class="tour-btn ghost" data-tour="back">${esc(tt("tour.back"))}</button>` : ""}
       <button type="button" class="tour-btn primary" data-tour="next">${esc(last ? tt("tour.finish") : tt("tour.next"))}</button>
     </div>
     <div class="tour-links">
@@ -534,16 +596,27 @@ function tick(now: number, fromBackup = false) {
         const before = target?.[0];
         target = findTarget(step);
         if (target?.[0] !== before) reveal(target?.[0] ?? null);
+        if (target) hadTarget = true;
         if (!target && step.keep && host && now - lastKeep > 600) {
           lastKeep = now;
           step.keep(host);
         }
       }
-      if (step.tryIt && !tryDone && step.tryIt.check()) {
-        tryDone = true;
-        settleAt = now + 900;
+      // the person went elsewhere (another page): offer to bring the part back
+      const gone = hadTarget && !target && !!step.prepare && !modalOpen();
+      if (gone && !lostSince) lostSince = now;
+      if (!gone) lostSince = 0;
+      const nowLost = gone && now - lostSince > 700;
+      if (nowLost !== lost) {
+        lost = nowLost;
         draw();
-      } else if (tryDone && settleAt && now > settleAt && (step.tryIt?.settle ? step.tryIt.settle() : true)) {
+      }
+      const tryIt = activeTry(step);
+      if (tryIt && !tryDone && tryIt.check()) {
+        tryDone = true;
+        settleAt = tryIt.advance === false ? 0 : now + 900;
+        draw();
+      } else if (tryDone && settleAt && now > settleAt && (tryIt?.settle ? tryIt.settle() : true)) {
         settleAt = 0;
         go(index + 1);
       }
@@ -588,6 +661,9 @@ function onClick(e: MouseEvent) {
     case "skip":
       skipChapter();
       break;
+    case "again":
+      void enterStep();
+      break;
     case "pause":
       pause();
       break;
@@ -616,14 +692,16 @@ function onKey(e: KeyboardEvent) {
   if (typing || mode !== "step") return;
   // a focused button (one the person just clicked, say) keeps its Enter
   const ae = document.activeElement as HTMLElement | null;
-  if (ae && ae !== document.body && !root?.contains(ae)) return;
+  const outside = !!ae && ae !== document.body && !root?.contains(ae);
+  if (outside && e.key === "Enter") return;
+  if (outside && ae!.closest('[role="slider"], [role="listbox"], [role="tablist"], [role="menu"], [role="grid"]')) return;
   if (modalOpen()) return;
   if (!root?.contains(ae) && cfg?.keyOwners && document.querySelector(cfg.keyOwners)) return;
   if (e.key === "ArrowRight" || (e.key === "Enter" && !e.ctrlKey)) {
     e.preventDefault();
     e.stopPropagation();
     go(index + 1);
-  } else if (e.key === "ArrowLeft" && index > 0) {
+  } else if (e.key === "ArrowLeft" && nextLive(index - 1, -1) >= 0) {
     e.preventDefault();
     e.stopPropagation();
     go(index - 1);

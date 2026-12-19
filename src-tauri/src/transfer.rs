@@ -32,6 +32,12 @@ pub struct ImportRow {
     pub next_review: Option<String>,
     pub difficulty_level: Option<i64>,
     pub mistakes: Option<i64>,
+    #[serde(default)]
+    pub reviews: Option<i64>,
+    #[serde(default)]
+    pub lapses: Option<i64>,
+    #[serde(default)]
+    pub last_review: Option<String>,
     pub created_at: Option<String>,
     /// filled by the preview: the same word (and article) is already in the list
     pub exists: bool,
@@ -109,6 +115,9 @@ pub fn header_field(h: &str) -> Option<&'static str> {
         "next review" => "next_review",
         "difficulty level" => "difficulty_level",
         "mistakes" => "mistakes",
+        "reviews" => "reviews",
+        "lapses" => "lapses",
+        "last review" => "last_review",
         "created at" => "created_at",
         "user id" => "owner",
         _ => return None,
@@ -229,6 +238,9 @@ pub fn rows_from_table(table: &[Vec<String>]) -> Result<(Vec<String>, Vec<Import
             next_review: f.get("next_review").and_then(|s| db::normalize_date(s)),
             difficulty_level: f.get("difficulty_level").and_then(|s| parse_int(s)),
             mistakes: f.get("mistakes").and_then(|s| parse_int(s)),
+            reviews: f.get("reviews").and_then(|s| parse_int(s)),
+            lapses: f.get("lapses").and_then(|s| parse_int(s)),
+            last_review: f.get("last_review").and_then(|s| db::normalize_date(s)),
             created_at: f.get("created_at").and_then(|s| db::normalize_date(s)),
             exists: false,
             owner: get("owner"),
@@ -480,6 +492,9 @@ fn to_input(r: &ImportRow, with_progress: bool) -> WordInput {
         next_review: if with_progress { r.next_review.clone() } else { None },
         difficulty_level: if with_progress { r.difficulty_level } else { None },
         mistakes: if with_progress { r.mistakes } else { None },
+        reviews: if with_progress { r.reviews } else { None },
+        lapses: if with_progress { r.lapses } else { None },
+        last_review: if with_progress { r.last_review.clone() } else { None },
         created_at: r.created_at.clone(),
         ..Default::default()
     }
@@ -623,7 +638,7 @@ pub fn export_csv(path: &Path, words: &[Word]) -> Result<(), String> {
     let mut wr = csv::Writer::from_path(path).map_err(|e| format!("CSV yazılamadı: {e}"))?;
     let keys = [
         "word", "article", "translation", "sentence", "grammar_info", "category", "repetition", "interval",
-        "ease_factor", "next_review", "difficulty_level", "mistakes", "created_at",
+        "ease_factor", "next_review", "difficulty_level", "mistakes", "created_at", "reviews", "lapses", "last_review",
     ];
     wr.write_record(keys).map_err(|e| e.to_string())?;
     for w in words {
@@ -641,6 +656,9 @@ pub fn export_csv(path: &Path, words: &[Word]) -> Result<(), String> {
             w.difficulty_level.to_string(),
             w.mistakes.to_string(),
             w.created_at.clone(),
+            w.reviews.to_string(),
+            w.lapses.to_string(),
+            w.last_review.clone().unwrap_or_default(),
         ])
         .map_err(|e| e.to_string())?;
     }
@@ -839,6 +857,30 @@ mod tests {
         let all = db::all_words(&c).unwrap();
         assert_eq!(all.len(), 2);
         assert!(all.iter().any(|w| w.translation == "bina"));
+    }
+
+    #[test]
+    fn a_csv_backup_keeps_reviews_and_the_last_review() {
+        let mut c = Connection::open_in_memory().unwrap();
+        db::migrate(&c).unwrap();
+        let w = db::add_word(&c, &WordInput { word: Some("Haus".into()), article: Some("das".into()), translation: Some("ev".into()), ..Default::default() }, false).unwrap();
+        let good = WordInput { repetition: Some(1), interval: Some(1), next_review: Some("2030-01-02T00:00:00.000Z".into()), ..Default::default() };
+        db::review_word(&mut c, &w.id, &good, true).unwrap();
+        let w = db::review_word(&mut c, &w.id, &good, false).unwrap();
+        let dir = std::env::temp_dir().join(format!("ws-csv-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("yedek.csv");
+        export_csv(&f, &[w.clone()]).unwrap();
+        let mut c2 = Connection::open_in_memory().unwrap();
+        db::migrate(&c2).unwrap();
+        let p = preview(&c2, &f, None).unwrap();
+        assert!(p.has_progress);
+        commit(&mut c2, &p.rows, "skip", true).unwrap();
+        let back = db::all_words(&c2).unwrap().remove(0);
+        assert_eq!((back.reviews, back.lapses, back.mistakes, back.difficulty_level), (2, 1, 1, 50));
+        assert_eq!(back.last_review, w.last_review);
+        assert_eq!(back.next_review, w.next_review);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

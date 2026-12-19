@@ -61,7 +61,13 @@
   const noExact = $derived(q.trim().length > 2 && filtered.length > 0 && !hasExactMatch(app.words, q));
   const anyFilter = $derived(!!(q || fArticle || fCat || fStatus));
   const active = $derived(activeId ? app.words.find((w) => w.id === activeId) ?? null : null);
-  const selIds = $derived([...selected].filter((id) => app.words.some((w) => w.id === id)));
+  // only what is on the list now: words hidden by a search or filter are never deleted or changed unseen
+  const shownIds = $derived(new Set(filtered.map((w) => w.id)));
+  const selIds = $derived([...selected].filter((id) => shownIds.has(id)));
+  $effect(() => {
+    // a search or filter hid some ticked words: untick them, so the counts and the "all" box stay true
+    if ([...selected].some((id) => !shownIds.has(id))) selected = new Set(selIds);
+  });
 
   // virtual window
   const start = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 8));
@@ -142,7 +148,7 @@
       kind === "learned"
         ? { repetition: 5, interval: 14, nextReview: new Date(now.getTime() + 14 * 86_400_000).toISOString() }
         : kind === "reset"
-          ? { repetition: 0, interval: 1, easeFactor: 2.5, nextReview: now.toISOString(), mistakes: 0, difficultyLevel: 0 }
+          ? { repetition: 0, interval: 1, easeFactor: 2.5, nextReview: now.toISOString(), mistakes: 0, lapses: 0, difficultyLevel: 0 }
           : { nextReview: now.toISOString() };
     try {
       await updateWords(ids, patch);

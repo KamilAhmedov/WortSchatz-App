@@ -76,6 +76,7 @@ let words: Word[] = SAMPLE.map(([article, word, tr, grammarInfo, cat, sentence],
     difficultyLevel: i % 7 === 0 ? 40 : 0,
     mistakes: i % 7 === 0 ? 3 : i % 4 === 0 ? 1 : 0,
     reviews: rep * 2,
+    lapses: i % 7 === 0 ? 1 : 0,
     lastReview: rep ? iso(-interval) : null,
     createdAt: iso(-40 + i),
     updatedAt: iso(-1),
@@ -96,6 +97,12 @@ const scores: Highscore[] = [
 ];
 const stories: Story[] = [];
 let prefs: Record<string, unknown> = JSON.parse(localStorage.getItem("ws-demo-prefs") || "{}");
+// an empty start (no words, no history), to check every screen as a new user sees it
+if (localStorage.getItem("ws-demo-empty")) {
+  words = [];
+  daily.length = 0;
+  scores.length = 0;
+}
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -105,7 +112,7 @@ export async function demoCall<T>(cmd: string, a: Record<string, any>): Promise<
     switch (cmd) {
       case "app_info":
         return {
-          version: "1.0.5", dataDir: "C:\\Users\\Demo\\Documents\\WortSchatz",
+          version: "1.0.6", dataDir: "C:\\Users\\Demo\\Documents\\WortSchatz",
           dbFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\wortschatz.db", dbSize: 182_272,
           prefsFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\ayarlar.json",
           keysFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\anahtarlar.dat",
@@ -126,7 +133,7 @@ export async function demoCall<T>(cmd: string, a: Record<string, any>): Promise<
           id: "demo-" + Math.random().toString(36).slice(2), word: a.input.word, article: a.input.article || "none",
           translation: a.input.translation || "", sentence: a.input.sentence || "", grammarInfo: a.input.grammarInfo || "",
           category: a.input.category?.length ? a.input.category : ["Genel"], repetition: 0, interval: 1, easeFactor: 2.5,
-          nextReview: new Date().toISOString(), difficultyLevel: 0, mistakes: 0, reviews: 0, lastReview: null,
+          nextReview: new Date().toISOString(), difficultyLevel: 0, mistakes: 0, reviews: 0, lapses: 0, lastReview: null,
           createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
         };
         words = [w, ...words];
@@ -135,7 +142,7 @@ export async function demoCall<T>(cmd: string, a: Record<string, any>): Promise<
       case "word_update": case "word_review": {
         const i = words.findIndex((w) => w.id === a.id);
         const extra = cmd === "word_review"
-          ? { reviews: words[i].reviews + 1, lastReview: new Date().toISOString(), mistakes: words[i].mistakes + (a.failed ? 1 : 0) }
+          ? { reviews: words[i].reviews + 1, lapses: words[i].lapses + (a.failed ? 1 : 0), lastReview: new Date().toISOString(), mistakes: words[i].mistakes + (a.failed ? 1 : 0) }
           : {};
         words[i] = { ...words[i], ...a.patch, ...extra, updatedAt: new Date().toISOString() };
         if (cmd === "word_review") bump(1, 0);

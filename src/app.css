@@ -476,7 +476,13 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 @keyframes tourFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes tourPulse { 0% { opacity: 0.9; transform: scale(1); } 70% { opacity: 0; transform: scale(1.035); } 100% { opacity: 0; } }
 @keyframes tourPop { 0% { transform: scale(0.96); } 60% { transform: scale(1.03); } 100% { transform: none; } }
+.tour-lost { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg-surface); border: 1px solid var(--border); font-size: 12px; color: var(--text-secondary); line-height: 1.4; }
+.tour-lost span { flex: 1; }
+.tour-lost .tour-btn { flex: none; }
 @media (prefers-reduced-motion: reduce) {
   .tour-hole, .tour-card { transition: none; }
   .tour-hole::after, .tour-card, .tour-try.done, .tour-mark { animation: none; }
 }
+/* the app's own "less motion" setting: no pulsing ring (1 ms loops would flicker) */
+:root.no-motion .tour-hole, :root.no-motion .tour-card { transition: none !important; }
+:root.no-motion .tour-hole::after, :root.no-motion .tour-card, :root.no-motion .tour-try.done, :root.no-motion .tour-mark { animation: none !important; }

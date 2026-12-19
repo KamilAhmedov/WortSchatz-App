@@ -117,6 +117,19 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
         conn.execute("UPDATE words SET counted = 1 WHERE created_at >= ?1", params![start_of_today_utc()])
             .map_err(|e| e.to_string())?;
     }
+    // 1.0.6: failed reviews are counted apart from practice mistakes, so the difficulty shown
+    // for a word comes from reviews alone (practice and imported mistakes no longer inflate it)
+    let has_lapses: bool = conn
+        .prepare("SELECT 1 FROM pragma_table_info('words') WHERE name = 'lapses'")
+        .and_then(|mut st| st.exists([]))
+        .map_err(|e| e.to_string())?;
+    if !has_lapses {
+        conn.execute_batch(
+            "ALTER TABLE words ADD COLUMN lapses INTEGER NOT NULL DEFAULT 0;
+             UPDATE words SET lapses = MIN(mistakes, reviews);",
+        )
+        .map_err(|e| format!("Veritabanı güncellenemedi: {e}"))?;
+    }
     conn.execute(
         "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema', ?1)",
         params![SCHEMA_VERSION.to_string()],
@@ -144,6 +157,8 @@ pub struct Word {
     pub difficulty_level: i64,
     pub mistakes: i64,
     pub reviews: i64,
+    /// failed reviews ("Again"); the difficulty is lapses / reviews
+    pub lapses: i64,
     pub last_review: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -166,6 +181,7 @@ pub struct WordInput {
     pub difficulty_level: Option<i64>,
     pub mistakes: Option<i64>,
     pub reviews: Option<i64>,
+    pub lapses: Option<i64>,
     pub last_review: Option<String>,
     pub created_at: Option<String>,
 }
@@ -295,6 +311,7 @@ fn row_to_word(r: &Row) -> rusqlite::Result<Word> {
         difficulty_level: r.get("difficulty_level")?,
         mistakes: r.get("mistakes")?,
         reviews: r.get("reviews")?,
+        lapses: r.get("lapses")?,
         last_review: r.get("last_review")?,
         created_at: r.get("created_at")?,
         updated_at: r.get("updated_at")?,
@@ -302,7 +319,7 @@ fn row_to_word(r: &Row) -> rusqlite::Result<Word> {
 }
 
 const SELECT_WORD: &str = "SELECT id, word, article, translation, sentence, grammar_info, category, repetition, interval, \
-     ease_factor, next_review, difficulty_level, mistakes, reviews, last_review, created_at, updated_at FROM words";
+     ease_factor, next_review, difficulty_level, mistakes, reviews, lapses, last_review, created_at, updated_at FROM words";
 
 /* ------------------------------------------------------------------ words */
 
@@ -333,8 +350,8 @@ pub fn add_word(c: &Connection, input: &WordInput, bump_stats: bool) -> Result<W
     let last = input.last_review.as_deref().and_then(normalize_date);
     c.execute(
         "INSERT INTO words (id, word, article, translation, sentence, grammar_info, category, repetition, interval,
-            ease_factor, next_review, difficulty_level, mistakes, reviews, last_review, created_at, updated_at, counted)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+            ease_factor, next_review, difficulty_level, mistakes, reviews, last_review, created_at, updated_at, counted, lapses)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         params![
             id,
             word,
@@ -354,6 +371,7 @@ pub fn add_word(c: &Connection, input: &WordInput, bump_stats: bool) -> Result<W
             created,
             now,
             bump_stats as i64,
+            input.lapses.unwrap_or(0).clamp(0, input.reviews.unwrap_or(0).max(0)),
         ],
     )
     .map_err(|e| format!("Kelime eklenemedi: {e}"))?;
@@ -414,6 +432,9 @@ pub fn update_word(c: &Connection, id: &str, p: &WordInput) -> Result<Word, Stri
     if let Some(v) = p.reviews {
         push("reviews", Box::new(v.max(0)));
     }
+    if let Some(v) = p.lapses {
+        push("lapses", Box::new(v.max(0)));
+    }
     if let Some(v) = &p.last_review {
         push("last_review", Box::new(normalize_date(v)));
     }
@@ -464,13 +485,15 @@ pub fn review_word(c: &mut Connection, id: &str, p: &WordInput, failed: bool) ->
     let cur = get_word(&tx, id)?;
     patch.reviews = Some(cur.reviews + 1);
     patch.last_review = Some(now_iso());
+    let lapses = cur.lapses.min(cur.reviews) + failed as i64;
+    patch.lapses = Some(lapses);
     if failed {
         patch.mistakes = Some(cur.mistakes + 1);
     }
-    // difficulty index: share of failed answers among all reviews (0-100)
-    let mistakes = patch.mistakes.unwrap_or(cur.mistakes) as f64;
+    // difficulty index: share of failed reviews among all reviews (0-100); practice
+    // mistakes count elsewhere, so they never make a word look harder than its reviews say
     let total = (cur.reviews + 1) as f64;
-    patch.difficulty_level = Some(((mistakes / total) * 100.0).round().clamp(0.0, 100.0) as i64);
+    patch.difficulty_level = Some(((lapses as f64 / total) * 100.0).round().clamp(0.0, 100.0) as i64);
     let w = update_word(&tx, id, &patch)?;
     bump_daily(&tx, 1, 0, 0)?;
     tx.commit().map_err(|e| e.to_string())?;
@@ -695,7 +718,7 @@ mod tests {
         let w = add_word(&c, &WordInput { word: Some("Haus".into()), ..Default::default() }, false).unwrap();
         let before = WordInput {
             repetition: Some(w.repetition), interval: Some(w.interval), ease_factor: Some(w.ease_factor),
-            next_review: Some(w.next_review.clone()), mistakes: Some(w.mistakes), reviews: Some(w.reviews),
+            next_review: Some(w.next_review.clone()), mistakes: Some(w.mistakes), reviews: Some(w.reviews), lapses: Some(w.lapses),
             last_review: w.last_review.clone(), difficulty_level: Some(w.difficulty_level), ..Default::default()
         };
         let answer = WordInput { repetition: Some(0), interval: Some(1), ease_factor: Some(1.7), next_review: Some("2030-01-02T00:00:00.000Z".into()), ..Default::default() };
@@ -708,10 +731,26 @@ mod tests {
         assert_eq!(u.next_review, w.next_review);
         assert_eq!(u.ease_factor, w.ease_factor);
         assert_eq!(u.last_review, None);
+        assert_eq!(u.lapses, 0);
         assert_eq!(daily_stats(&c).unwrap()[0].review_count, 0);
         // a second undo on the same day never goes below zero
         undo_review(&mut c, &w.id, &before, &today_local()).unwrap();
         assert_eq!(daily_stats(&c).unwrap()[0].review_count, 0);
+    }
+
+    #[test]
+    fn difficulty_comes_from_reviews_not_from_practice_or_imported_mistakes() {
+        let mut c = mem();
+        // imported from the web app: 4 mistakes, no reviews here yet
+        let w = add_word(&c, &WordInput { word: Some("Haus".into()), mistakes: Some(4), ..Default::default() }, false).unwrap();
+        bump_mistakes(&c, &w.id, 3).unwrap(); // practice
+        let good = WordInput { repetition: Some(1), interval: Some(1), next_review: Some("2030-01-02T00:00:00.000Z".into()), ..Default::default() };
+        let r = review_word(&mut c, &w.id, &good, false).unwrap();
+        assert_eq!((r.reviews, r.lapses, r.difficulty_level, r.mistakes), (1, 0, 0, 7));
+        let r = review_word(&mut c, &w.id, &good, true).unwrap();
+        assert_eq!((r.reviews, r.lapses, r.difficulty_level), (2, 1, 50));
+        let r = review_word(&mut c, &w.id, &good, false).unwrap();
+        assert_eq!(r.difficulty_level, 33);
     }
 
     #[test]
@@ -741,6 +780,8 @@ mod tests {
         migrate(&c).unwrap();
         let n = |id: &str| c.query_row("SELECT counted FROM words WHERE id = ?1", params![id], |r| r.get::<_, i64>(0)).unwrap();
         assert_eq!((n("a"), n("b")), (0, 1));
+        let l = |id: &str| c.query_row("SELECT lapses FROM words WHERE id = ?1", params![id], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(l("a"), 0);
         assert_eq!(all_words(&c).unwrap().len(), 2);
     }
 

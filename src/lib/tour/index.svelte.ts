@@ -32,12 +32,24 @@ async function settingsTab(tab: Parameters<typeof openSettings>[0]) {
   await until(() => !!q(`[data-set-tab="${tab}"]`), 2500);
   await sleep(180);
 }
+/** the sidebar was folded in and the tour opened it: it is folded in again afterwards */
+let foldBack = false;
 async function ensureSidebar() {
   if (app.prefs.sidebarCollapsed) {
+    foldBack = true;
     setPrefs({ sidebarCollapsed: false });
     await sleep(240);
   }
 }
+function restoreSidebar() {
+  if (foldBack) {
+    foldBack = false;
+    setPrefs({ sidebarCollapsed: true });
+  }
+}
+/** nothing to review right now: the review steps about the card are left out */
+const noCard = () => app.due.length === 0;
+const noWords = () => app.words.length === 0;
 const reviewPage = () => page("review", ".review");
 const hasCard = () => shown(q(sel("card")));
 
@@ -50,9 +62,9 @@ export const STEPS: TourStep<Host>[] = [
   { id: "search", ch: "basics", target: [sel("search")], place: "bottom" },
   { id: "goal", ch: "basics", target: [sel("goal")], place: "right", prepare: () => ensureSidebar() },
   // 2 · today
-  { id: "todayHero", ch: "today", target: [sel("today-hero"), sel("today-empty")], place: "bottom", prepare: () => page("today", ".page") },
-  { id: "todayQuick", ch: "today", target: [sel("today-quick")], place: "top", prepare: () => page("today", ".page") },
-  { id: "todayWeek", ch: "today", target: [sel("today-week")], place: "top", prepare: () => page("today", ".page") },
+  { id: "todayHero", ch: "today", target: [sel("today-hero"), sel("today-empty")], place: "bottom", prepare: () => { restoreSidebar(); return page("today", ".page"); } },
+  { id: "todayQuick", ch: "today", skip: noWords, target: [sel("today-quick")], place: "top", prepare: () => page("today", ".page") },
+  { id: "todayWeek", ch: "today", skip: noWords, target: [sel("today-week")], place: "top", prepare: () => page("today", ".page") },
   // 3 · review
   {
     id: "card",
@@ -60,11 +72,13 @@ export const STEPS: TourStep<Host>[] = [
     target: [sel("card"), sel("review-empty"), sel("review-finish")],
     place: "right",
     prepare: reviewPage,
-    tryIt: { check: () => !!q(".flash.flipped") },
+    variant: () => (hasCard() || !noCard() ? undefined : "empty"),
+    tryIt: { check: () => !!q(".flash.flipped"), when: hasCard },
   },
   {
     id: "grades",
     ch: "review",
+    skip: noCard,
     target: [sel("grades"), sel("review-empty"), sel("review-finish")],
     place: "top",
     prepare: async () => {
@@ -78,6 +92,7 @@ export const STEPS: TourStep<Host>[] = [
   {
     id: "queue",
     ch: "review",
+    skip: noCard,
     target: [sel("queue"), sel("review-top")],
     place: "left",
     prepare: async () => {
@@ -85,9 +100,9 @@ export const STEPS: TourStep<Host>[] = [
       if (!q(sel("queue")) && hasCard()) q(sel("queue-toggle"))?.click();
     },
   },
-  { id: "reviewTools", ch: "review", target: [sel("review-top")], place: "bottom", prepare: reviewPage },
+  { id: "reviewTools", ch: "review", skip: noCard, target: [sel("review-top")], place: "bottom", prepare: reviewPage },
   // 4 · the word list
-  { id: "wordsTable", ch: "words", target: [sel("words-table")], place: "inside", prepare: () => page("words", ".words") },
+  { id: "wordsTable", ch: "words", variant: () => (noWords() ? "empty" : undefined), target: [sel("words-table")], place: "inside", prepare: () => page("words", ".words") },
   { id: "wordsFilter", ch: "words", target: [sel("words-toolbar")], place: "bottom", prepare: () => page("words", ".words") },
   { id: "wordsIo", ch: "words", target: [sel("words-io")], place: "bottom", prepare: () => page("words", ".words") },
   // 5 · practice
@@ -105,7 +120,8 @@ export const STEPS: TourStep<Host>[] = [
       app.assistantOpen = false;
       await page("today", ".page");
     },
-    tryIt: { check: () => !!q(sel("assistant-panel")) },
+    // stays open to look around in; "Next" closes it
+    tryIt: { check: () => !!q(sel("assistant-panel")), advance: false },
     leave: () => (app.assistantOpen = false),
   },
   { id: "aiKeys", ch: "ai", target: [sel("settings-content")], mark: '[data-set-tab="ai"]', place: "inside", prepare: () => settingsTab("ai") },
@@ -137,7 +153,8 @@ export const TOUR_CONFIG: TourConfig<Host> = {
   getLang: () => i18n.lang,
   setLang: (code) => setPrefs({ lang: code as Lang }),
   modalSelector: ".backdrop",
-  escOwners: ".sel-menu",
+  escOwners: `.sel-menu, ${sel("assistant-panel")}`,
+  onClose: restoreSidebar,
   icons: ICONS,
 };
 
