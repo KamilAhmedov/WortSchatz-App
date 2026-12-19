@@ -1,0 +1,56 @@
+[package]
+name = "wortschatz"
+version = "1.0.2"
+description = "WortSchatz - offline German vocabulary trainer for the desktop"
+authors = ["Kamil"]
+license = "MIT"
+edition = "2021"
+
+[lib]
+name = "wortschatz_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "5"
+base64 = "0.22"
+ureq = { version = "2", features = ["json"] }
+calamine = { version = "0.40", features = ["dates"] }
+rust_xlsxwriter = "0.80"
+csv = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Cryptography",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Registry",
+  "Win32_System_Variant",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_Globalization",
+  "UI_Notifications",
+  "Data_Xml_Dom",
+  "Foundation",
+] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+opt-level = 3
+panic = "unwind"

@@ -1,0 +1,92 @@
+/**
+ * Bridge to the Rust side. Every call goes through `invoke`; in the browser preview
+ * (npm run dev, no Tauri) a small in-memory stand-in answers instead, so the screens
+ * can be designed and checked without the desktop shell.
+ */
+import type {
+  AppInfo, BackupInfo, DailyStat, Highscore, ImportPreview, ImportResult, ImportRow, KeyState,
+  Prefs, ReminderState, Reminders, StatDay, Story, StoryData, Word, WordInput,
+} from "./types";
+
+declare const __WS_DEMO__: boolean;
+
+type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+
+export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+let invokeImpl: InvokeFn | null = null;
+async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (inTauri) {
+    if (!invokeImpl) invokeImpl = (await import("@tauri-apps/api/core")).invoke as InvokeFn;
+    return invokeImpl<T>(cmd, args);
+  }
+  if (__WS_DEMO__) return (await import("./demo")).demoCall<T>(cmd, args ?? {});
+  throw new Error("Tauri yok: " + cmd);
+}
+
+export const api = {
+  appInfo: () => call<AppInfo>("app_info"),
+  prefsRead: () => call<Prefs>("prefs_read"),
+  prefsWrite: (patch: Partial<Prefs>) => call<Prefs>("prefs_write", { patch }),
+  startupLink: () => call<string | null>("startup_link"),
+
+  wordsAll: () => call<Word[]>("words_all"),
+  wordAdd: (input: WordInput) => call<Word>("word_add", { input }),
+  wordUpdate: (id: string, patch: WordInput) => call<Word>("word_update", { id, patch }),
+  wordsUpdate: (ids: string[], patch: WordInput) => call<Word[]>("words_update", { ids, patch }),
+  wordsDelete: (ids: string[]) => call<number>("words_delete", { ids }),
+  wordReview: (id: string, patch: WordInput, failed: boolean) => call<Word>("word_review", { id, patch, failed }),
+  wordBumpMistakes: (id: string, delta: number) => call<number>("word_bump_mistakes", { id, delta }),
+
+  statsDaily: () => call<DailyStat[]>("stats_daily"),
+  statsBump: (review: number, practice: number) => call<void>("stats_bump", { review, practice }),
+  highscores: () => call<Highscore[]>("highscores"),
+  highscoreSave: (mode: string, score: number, combo: number) => call<boolean>("highscore_save", { mode, score, combo }),
+  storiesList: () => call<Story[]>("stories_list"),
+  storySave: (data: StoryData) => call<Story>("story_save", { data }),
+  storyDelete: (id: number) => call<void>("story_delete", { id }),
+
+  aiKeys: () => call<KeyState[]>("ai_keys"),
+  aiKeySet: (service: string, value: string) => call<KeyState[]>("ai_key_set", { service, value }),
+  aiKeyReveal: (service: string) => call<string>("ai_key_reveal", { service }),
+  aiRequest: (req: { service: string; method?: string; path: string; body?: unknown; binary?: boolean; key?: string; timeoutSecs?: number }) =>
+    call<{ status: number; body: string; limits?: Record<string, string> }>("ai_request", { req }),
+  netOnline: () => call<boolean>("net_online"),
+  openUrl: (url: string) => call<void>("open_url", { url }),
+  openPath: (path: string) => call<void>("open_path", { path }),
+
+  pickOpen: (title: string, name: string, exts: string[]) => call<string | null>("pick_open", { title, name, exts }),
+  pickSave: (title: string, fileName: string, name: string, ext: string) => call<string | null>("pick_save", { title, fileName, name, ext }),
+  importPreview: (path: string, owner?: string | null) => call<ImportPreview>("import_preview", { path, owner: owner ?? null }),
+  importCommit: (rows: ImportRow[], onExisting: "skip" | "update" | "add", withProgress: boolean) =>
+    call<ImportResult>("import_commit", { rows, onExisting, withProgress }),
+  importStats: (days: StatDay[]) => call<ImportResult>("import_stats", { days }),
+  exportExcel: (path: string, words: Word[], columns: { key: string; header: string }[], sheet: string) =>
+    call<void>("export_excel", { path, words, columns, sheet }),
+  exportCsv: (path: string, words: Word[]) => call<void>("export_csv", { path, words }),
+  exportPdf: (path: string, landscape: boolean) => call<void>("export_pdf", { path, landscape }),
+
+  backupsList: () => call<BackupInfo[]>("backups_list"),
+  backupNow: () => call<BackupInfo>("backup_now"),
+  backupRestore: (path: string) => call<void>("backup_restore", { path }),
+  backupDelete: (path: string) => call<void>("backup_delete", { path }),
+  dataReset: () => call<void>("data_reset"),
+
+  remindersGet: () => call<ReminderState>("reminders_get"),
+  remindersSet: (settings: Reminders) => call<ReminderState>("reminders_set", { settings }),
+  remindersTest: () => call<void>("reminders_test"),
+};
+
+/* ---------------------------------------------------------------- window */
+
+export async function win() {
+  if (!inTauri) return null;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  return getCurrentWindow();
+}
+
+export async function onEvent<T>(name: string, cb: (payload: T) => void): Promise<() => void> {
+  if (!inTauri) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<T>(name, (e) => cb(e.payload));
+}

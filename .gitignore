@@ -1,0 +1,19 @@
+# dependencies and build output
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+dagitim/
+
+# local tools and editor settings
+.claude/
+.vscode/
+*.log
+
+# never commit personal data, exports or keys
+*.csv
+*.xlsx
+*.db
+*.db-*
+*.dat
+.env*
