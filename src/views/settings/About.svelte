@@ -11,7 +11,7 @@
 </script>
 
 <div class="hero card">
-  <img src="/logo.svg" alt="" width="56" height="56" />
+  <img src="/logo.svg" alt="" width="64" height="64" />
   <div>
     <h2>WortSchatz</h2>
     <span class="badge info">{t("se.a.version", { v: __WS_VERSION__ })}</span>

@@ -101,11 +101,18 @@ pub fn auto_daily(conn: &Connection, keep: usize) -> Option<BackupInfo> {
     made
 }
 
+/// Safety backups (made before a restore, a reset or an import) are kept apart from the
+/// daily ones, so a few restores in a row can't push the daily backups out.
+const KEEP_SAFETY: usize = 5;
+
 fn prune(keep: usize) {
-    let mut autos: Vec<BackupInfo> = list().into_iter().filter(|b| b.kind != "manual").collect();
-    autos.sort_by(|a, b| b.created.cmp(&a.created));
-    for old in autos.into_iter().skip(keep) {
-        let _ = std::fs::remove_file(old.path);
+    for (kind, n) in [("auto", keep), ("safety", KEEP_SAFETY)] {
+        let mut all: Vec<BackupInfo> = list().into_iter().filter(|b| b.kind == kind).collect();
+        // the name holds the time it was made: newest first
+        all.sort_by(|a, b| b.name.cmp(&a.name));
+        for old in all.into_iter().skip(n) {
+            let _ = std::fs::remove_file(old.path);
+        }
     }
 }
 

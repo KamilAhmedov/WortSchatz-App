@@ -97,7 +97,7 @@
 
 <div class="win">
   <header data-tauri-drag-region>
-    <img src="/logo.svg" alt="" width="18" height="18" />
+    <img src="/logo.svg" alt="" width="20" height="20" />
     <span data-tauri-drag-region>{isUn ? T.utitle : T.title}</span>
     <span class="grow" data-tauri-drag-region></span>
     <button class="wb" aria-label="_" onclick={minimize}><Minus /></button>
@@ -106,7 +106,7 @@
 
   <div class="body">
     <aside>
-      <img src="/logo.svg" alt="" width="92" height="92" class="logo" />
+      <img src="/logo.svg" alt="" width="100" height="100" class="logo" />
       <strong>WortSchatz</strong>
       <span class="hint">{info?.version ?? ""}</span>
     </aside>

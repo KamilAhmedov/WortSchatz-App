@@ -5,8 +5,8 @@
       <stop offset="1" stop-color="#16243b"/>
     </linearGradient>
   </defs>
-  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#bg)"/>
-  <g transform="translate(64 64) scale(7.4667)">
+  <rect x="16" y="16" width="992" height="992" rx="224" fill="url(#bg)"/>
+  <g transform="translate(-40 -58.4) scale(9.2)">
     <!-- the card behind -->
     <rect x="28" y="28" width="58" height="68" rx="9" fill="#3b82f6" transform="rotate(-11 57 62)"/>
     <!-- the front card with its W -->

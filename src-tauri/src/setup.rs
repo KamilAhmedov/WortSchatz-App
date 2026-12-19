@@ -276,19 +276,22 @@ impl WideZ for std::ffi::OsStr {
 
 /// The `wortschatz:` link (reminders open the review with it) and the name + icon
 /// Windows shows on notifications. Also refreshed at every app start.
-pub fn register_identity(exe: &Path) {
+pub fn register_identity(exe: &Path) -> Option<PathBuf> {
     let e = exe.display().to_string();
     let _ = reg_write(PROTOCOL_KEY, &[("", RegValue::Str("URL:WortSchatz".into())), ("URL Protocol", RegValue::Str(String::new()))]);
     let _ = reg_write(&format!(r"{PROTOCOL_KEY}\DefaultIcon"), &[("", RegValue::Str(format!("\"{e}\",0")))]);
     let _ = reg_write(&format!(r"{PROTOCOL_KEY}\shell\open\command"), &[("", RegValue::Str(format!("\"{e}\" \"%1\"")))]);
     let mut vals = vec![("DisplayName", RegValue::Str("WortSchatz".into()))];
+    let mut picture = None;
     if let Some(dir) = exe.parent() {
         let png = png_file(dir);
         if png.exists() || std::fs::write(&png, ICON_PNG).is_ok() {
             vals.push(("IconUri", RegValue::Str(png.display().to_string())));
+            picture = Some(png);
         }
     }
     let _ = reg_write(AUMID_KEY, &vals);
+    picture
 }
 
 fn refresh_icons() {
@@ -439,7 +442,7 @@ pub fn install(dir: &Path, desktop: bool, start_menu: bool, close_app: bool, ste
             ("EstimatedSize", RegValue::Dword(kb)),
         ],
     )?;
-    register_identity(&exe);
+    let _ = register_identity(&exe);
     // reminders the user turned on point at the (new) exe
     crate::notify::reapply_for(&exe);
     refresh_icons();

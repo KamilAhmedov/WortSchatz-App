@@ -216,34 +216,54 @@ fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-pub fn show_toast(title: &str, body: &str, open: &str, later: &str, sound: bool) -> Result<(), String> {
+/// `logo`: the app's picture, shown inside the notification. Windows keeps the app icon of a
+/// notification cached for a long time, so after a logo change the header could still show the
+/// old one; a picture given with the notification itself is always read fresh.
+pub fn show_toast(title: &str, body: &str, open: &str, later: &str, sound: bool, logo: Option<&Path>) -> Result<(), String> {
     use windows::core::HSTRING;
-    use windows::Data::Xml::Dom::XmlDocument;
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
     let audio = if sound { r#"<audio src="ms-winsoundevent:Notification.Reminder"/>"# } else { r#"<audio silent="true"/>"# };
+    let image = logo
+        .filter(|p| p.exists())
+        .map(|p| format!(r#"<image placement="appLogoOverride" hint-crop="none" src="{}"/>"#, esc(&file_url(p))))
+        .unwrap_or_default();
     let xml = format!(
-        r#"<toast activationType="protocol" launch="wortschatz://tekrar"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual><actions><action content="{}" activationType="protocol" arguments="wortschatz://tekrar"/><action content="{}" activationType="system" arguments="dismiss"/></actions>{audio}</toast>"#,
+        r#"<toast activationType="protocol" launch="wortschatz://tekrar"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text>{image}</binding></visual><actions><action content="{}" activationType="protocol" arguments="wortschatz://tekrar"/><action content="{}" activationType="system" arguments="dismiss"/></actions>{audio}</toast>"#,
         esc(title),
         esc(body),
         esc(open),
         esc(later)
     );
     let err = |e: windows::core::Error| format!("Bildirim gösterilemedi: {}", e.message());
-    let doc = XmlDocument::new().map_err(err)?;
-    doc.LoadXml(&HSTRING::from(xml)).map_err(err)?;
+    let doc = toast_doc(&xml).map_err(err)?;
     let toast = ToastNotification::CreateToastNotification(&doc).map_err(err)?;
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(setup::APP_ID)).map_err(err)?;
     notifier.Show(&toast).map_err(err)?;
     Ok(())
 }
 
+fn toast_doc(xml: &str) -> windows::core::Result<windows::Data::Xml::Dom::XmlDocument> {
+    let doc = windows::Data::Xml::Dom::XmlDocument::new()?;
+    doc.LoadXml(&windows::core::HSTRING::from(xml))?;
+    Ok(doc)
+}
+
+fn file_url(p: &Path) -> String {
+    let s = p.display().to_string().replace('\\', "/");
+    let s = s.replace('%', "%25").replace(' ', "%20").replace('#', "%23");
+    format!("file:///{s}")
+}
+
+/// Registers the notification name + icon for this exe and returns the picture to show.
+fn identity() -> Option<std::path::PathBuf> {
+    std::env::current_exe().ok().and_then(|exe| setup::register_identity(&exe))
+}
+
 /// Settings → "Try it": a sample notification now.
 pub fn test() -> Result<(), String> {
-    if let Ok(exe) = std::env::current_exe() {
-        setup::register_identity(&exe);
-    }
+    let logo = identity();
     let t = texts(&lang());
-    show_toast(t.test_title, t.test_body, t.open, t.later, load().sound)
+    show_toast(t.test_title, t.test_body, t.open, t.later, load().sound, logo.as_deref())
 }
 
 fn minutes(t: &str) -> Option<u32> {
@@ -277,7 +297,7 @@ fn decide(kind: &str, r: &Reminders, s: &db::Summary, now_min: u32, weekday: u8,
             }
         }
     }
-    if s.due < r.min_due.max(1) || (r.skip_if_done_today && s.today_activity > 0 && s.due < r.min_due.max(1) * 3) {
+    if s.due < r.min_due.max(1) || (r.skip_if_done_today && s.today_activity > 0) {
         return None;
     }
     let body = if r.style == "short" {
@@ -299,24 +319,23 @@ pub fn run(kind: &str) -> i32 {
     drop(conn);
     let now = Local::now();
     let lang = lang();
-    // sign-in right after a timed reminder: don't nag twice within 90 minutes
+    // a sign-in right after another reminder: don't nag twice within 90 minutes
+    // (the times the user picked always come, even close together)
     let stamp = paths::data_dir().join(".son-hatirlatma");
     let recent = std::fs::metadata(&stamp)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.elapsed().ok())
         .is_some_and(|e| e.as_secs() < 90 * 60);
-    if recent && kind != "seri" {
+    if recent && kind == "giris" {
         return 0;
     }
     let Some((title, body)) = decide(kind, &r, &s, now.hour() * 60 + now.minute(), now.weekday().number_from_monday() as u8, &lang) else {
         return 0;
     };
-    if let Ok(exe) = std::env::current_exe() {
-        setup::register_identity(&exe);
-    }
+    let logo = identity();
     let t = texts(&lang);
-    let ok = show_toast(&title, &body, t.open, t.later, r.sound).is_ok();
+    let ok = show_toast(&title, &body, t.open, t.later, r.sound, logo.as_deref()).is_ok();
     let _ = std::fs::write(&stamp, b"");
     // give the notification platform a moment before the process ends
     std::thread::sleep(std::time::Duration::from_millis(800));
@@ -350,8 +369,20 @@ mod tests {
         assert!(decide("seri", &r, &sum(5, 0, 4), 21 * 60, 3, "tr").is_some());
         assert!(decide("seri", &r, &sum(5, 3, 4), 21 * 60, 3, "tr").is_none());
         assert!(decide("seri", &r, &sum(5, 0, 0), 21 * 60, 3, "tr").is_none());
+        // already studied today → quiet, however many are due (the setting says so)
+        assert!(decide("saat", &r, &sum(40, 5, 0), 19 * 60, 3, "tr").is_none());
+        let keep_on = Reminders { skip_if_done_today: false, ..r.clone() };
+        assert!(decide("saat", &keep_on, &sum(40, 5, 0), 19 * 60, 3, "tr").is_some());
         // turned off → quiet
         assert!(decide("saat", &Reminders::default(), &sum(12, 0, 0), 19 * 60, 3, "tr").is_none());
+    }
+
+    #[test]
+    fn the_logo_goes_into_the_notification() {
+        let u = file_url(Path::new(r"C:\Users\A B\Programs\WortSchatz\wortschatz-bildirim-1a2b3c4d.png"));
+        assert_eq!(u, "file:///C:/Users/A%20B/Programs/WortSchatz/wortschatz-bildirim-1a2b3c4d.png");
+        let xml = format!(r#"<toast><visual><binding template="ToastGeneric"><text>a &amp; b</text><image placement="appLogoOverride" hint-crop="none" src="{}"/></binding></visual></toast>"#, esc(&u));
+        assert!(toast_doc(&xml).is_ok());
     }
 
     #[test]

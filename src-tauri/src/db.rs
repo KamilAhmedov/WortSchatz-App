@@ -24,11 +24,30 @@ pub fn open(path: &Path) -> Result<Connection, String> {
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA foreign_keys = ON;
-         PRAGMA busy_timeout = 3000;",
+         PRAGMA busy_timeout = 3000;
+         PRAGMA journal_size_limit = 4194304;",
     )
     .map_err(|e| e.to_string())?;
     migrate(&conn)?;
     Ok(conn)
+}
+
+/// Housekeeping when the app starts. Changes first collect in wortschatz.db-wal; this writes
+/// them back into wortschatz.db, so that file alone is always a complete copy of the words.
+/// SQLite also refreshes its query statistics, and when many deletions left a lot of empty
+/// space, the file is compacted.
+pub fn tidy(c: &Connection) {
+    let _ = c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA optimize;");
+    let pages: i64 = c.query_row("PRAGMA page_count", [], |r| r.get(0)).unwrap_or(0);
+    let free: i64 = c.query_row("PRAGMA freelist_count", [], |r| r.get(0)).unwrap_or(0);
+    if free > 256 && free * 4 > pages {
+        let _ = c.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+    }
+}
+
+/// When the app closes: everything back into wortschatz.db (the -wal file is emptied).
+pub fn checkpoint(c: &Connection) {
+    let _ = c.execute_batch("PRAGMA optimize; PRAGMA wal_checkpoint(TRUNCATE);");
 }
 
 /// Read-only connection for the reminder process (never changes the file).
@@ -580,6 +599,30 @@ mod tests {
         let c = Connection::open_in_memory().unwrap();
         migrate(&c).unwrap();
         c
+    }
+
+    #[test]
+    fn tidy_folds_the_wal_back_and_compacts() {
+        let path = std::env::temp_dir().join(format!("ws-tidy-{}.db", std::process::id()));
+        let wal = path.with_extension("db-wal");
+        let _ = std::fs::remove_file(&path);
+        {
+            let mut c = open(&path).unwrap();
+            for i in 0..3000 {
+                add_word(&c, &WordInput { word: Some(format!("Wort{i}")), translation: Some("x".repeat(400)), ..Default::default() }, false).unwrap();
+            }
+            let ids: Vec<String> = all_words(&c).unwrap().into_iter().map(|w| w.id).collect();
+            delete_words(&mut c, &ids).unwrap();
+            assert!(std::fs::metadata(&wal).map(|m| m.len()).unwrap_or(0) > 0);
+            let before: i64 = c.query_row("PRAGMA freelist_count", [], |r| r.get(0)).unwrap();
+            tidy(&c);
+            let after: i64 = c.query_row("PRAGMA freelist_count", [], |r| r.get(0)).unwrap();
+            assert!(before > 256 && after < before, "{before} -> {after}");
+            assert_eq!(std::fs::metadata(&wal).map(|m| m.len()).unwrap_or(0), 0);
+        }
+        for f in [path.clone(), wal, path.with_extension("db-shm")] {
+            let _ = std::fs::remove_file(f);
+        }
     }
 
     #[test]

@@ -417,6 +417,7 @@ pub fn run() {
                 std::process::exit(2);
             }
         };
+        db::tidy(&conn);
         builder = builder.manage(Db(Mutex::new(conn)));
     }
 
@@ -494,17 +495,21 @@ pub fn run() {
                     std::thread::spawn(move || setup::register_identity(&exe));
                 }
             }
-            // daily automatic backup, off the UI thread
-            let prefs = paths::read_prefs();
-            let auto = prefs.get("autoBackup").and_then(|v| v.as_bool()).unwrap_or(true);
-            let keep = prefs.get("backupKeep").and_then(|v| v.as_u64()).unwrap_or(14) as usize;
-            if auto {
-                if let Ok(conn) = rusqlite::Connection::open(paths::db_file()) {
-                    std::thread::spawn(move || {
+            // daily automatic backup, off the UI thread; checked every hour too, so an app
+            // that stays open for days still gets one each day (settings are read each time)
+            std::thread::spawn(|| loop {
+                let prefs = paths::read_prefs();
+                let auto = prefs.get("autoBackup").and_then(|v| v.as_bool()).unwrap_or(true);
+                let keep = prefs.get("backupKeep").and_then(|v| v.as_u64()).unwrap_or(14) as usize;
+                if auto {
+                    if let Ok(conn) = rusqlite::Connection::open(paths::db_file()) {
+                        let _ = conn.busy_timeout(std::time::Duration::from_secs(3));
                         backup::auto_daily(&conn, keep);
-                    });
+                    }
                 }
-            }
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+            });
+            let prefs = paths::read_prefs();
             let cfg = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
             if let Some(mut cfg) = cfg {
                 cfg.visible = false;
@@ -525,6 +530,11 @@ pub fn run() {
         .expect("error while running WortSchatz")
         .run(|_app, event| {
             if let tauri::RunEvent::Exit = event {
+                if let Some(db) = _app.try_state::<Db>() {
+                    if let Ok(c) = db.0.lock() {
+                        db::checkpoint(&c);
+                    }
+                }
                 #[cfg(windows)]
                 setup::on_exit();
             }

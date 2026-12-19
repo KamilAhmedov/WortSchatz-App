@@ -42,7 +42,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header class="titlebar" data-tauri-drag-region ondblclick={dbl}>
   <div class="brand" data-tauri-drag-region>
-    <img src="/logo.svg" alt="" width="18" height="18" draggable="false" />
+    <img src="/logo.svg" alt="" width="20" height="20" draggable="false" />
     <span data-tauri-drag-region>WortSchatz</span>
   </div>
 

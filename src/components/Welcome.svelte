@@ -16,7 +16,7 @@
 <Modal width={560} onclose={() => finish()}>
   <div class="wc">
     <div class="hero">
-      <img src="/logo.svg" alt="" width="54" height="54" />
+      <img src="/logo.svg" alt="" width="64" height="64" />
       <h1>{t("wc.title")}</h1>
       <p>{t("wc.text")}</p>
     </div>

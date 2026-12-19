@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Volume2, Pencil, Undo2, ListOrdered, PartyPopper, Dumbbell, House, Coffee, Plus, RotateCw, Frown, Brain, ThumbsUp, Zap, PanelRightClose, PanelRightOpen, Shuffle } from "@lucide/svelte";
+  import { Volume2, Pencil, Undo2, ListOrdered, PartyPopper, Dumbbell, House, Coffee, Plus, RotateCw, Frown, Brain, ThumbsUp, Zap, PanelRightClose, PanelRightOpen, Shuffle, Copy, Check } from "@lucide/svelte";
   import { app, go, openEditor, reviewWord, updateWord, reloadStats, setPrefs, toast, toastError } from "../lib/store.svelte";
   import { t, relDay, fmtNum, catName } from "../lib/i18n/index.svelte";
   import { nextReview, previewIntervals, learnPercent, type Grade } from "../lib/srs";
@@ -41,11 +41,30 @@
     { g: 4, key: "rv.g4", icon: Zap, cls: "easy" },
   ];
 
+  // a turn that is still running is let finish: starting the other one mid-way made the card jump
+  let turnTimer: ReturnType<typeof setTimeout> | undefined;
+  function turned() {
+    clearTimeout(turnTimer);
+    turn = "";
+  }
   function flip() {
-    if (!card) return;
+    if (!card || turn) return;
     flipped = !flipped;
     turn = flipped ? "to-back" : "to-front";
+    clearTimeout(turnTimer);
+    turnTimer = setTimeout(turned, 760);
     if (flipped && app.prefs.autoSpeak) say();
+  }
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  function copySentence(e: MouseEvent) {
+    e.stopPropagation();
+    if (!card?.sentence) return;
+    navigator.clipboard.writeText(card.sentence).then(() => {
+      copied = true;
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => (copied = false), 1400);
+    }, toastError);
   }
   function say() {
     if (card) speak(fullWord(card));
@@ -228,7 +247,7 @@
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="card-wrap anim-up" onclick={flip}>
-            <div class="flash {turn}" class:flipped>
+            <div class="flash {turn}" class:flipped onanimationend={(e) => { if (e.target === e.currentTarget) turned(); }}>
               <div class="face frontf">
                 {@render cardTools()}
                 {#if againIds.has(card.id) && queue.indexOf(card.id) !== index}<span class="badge warn again-b">{t("rv.again")}</span>{/if}
@@ -251,7 +270,12 @@
                 </div>
                 <div class="meaning-b selectable">{card.translation}</div>
                 {#if card.sentence}
-                  <div class="block"><span class="label">{t("rv.example")}</span><p class="selectable sent">„{card.sentence}“</p></div>
+                  <div class="block ex">
+                    <span class="label">{t("rv.example")}</span><p class="selectable sent">„{card.sentence}“</p>
+                    <button class="icon-btn copy" class:done={copied} data-tip={copied ? t("common.copied") : t("common.copy")} aria-label={t("common.copy")} onclick={copySentence}>
+                      {#if copied}<Check />{:else}<Copy />{/if}
+                    </button>
+                  </div>
                 {/if}
                 {#if card.grammarInfo}
                   <div class="block"><span class="label">{t("rv.grammar")}</span><p class="selectable">{card.grammarInfo}</p></div>
@@ -321,25 +345,30 @@
   .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; padding: 20px 28px 16px; overflow-y: auto; }
   .card-wrap { width: min(640px, 100%); position: relative; perspective: 1400px; cursor: default; }
   /* both faces share one grid cell: the card is as tall as its longer side, so the back never needs a scroll bar */
-  .flash { position: relative; display: grid; min-height: 330px; transform-style: preserve-3d; will-change: transform; }
-  .flash.flipped { transform: rotateY(180deg); }
+  .flash { position: relative; display: grid; min-height: 330px; transform-style: preserve-3d; }
+  /* at rest the card is flat (no 3D layer): text stays sharp and nothing is left for the GPU to redraw wrongly */
+  .flash.flipped:not(.to-back):not(.to-front) .frontf { visibility: hidden; }
+  .flash.flipped:not(.to-back):not(.to-front) .backf { transform: none; }
+  /* while turning, the two sides are kept a hair apart so the GPU never mixes them up */
+  .flash.to-back .frontf, .flash.to-front .frontf { transform: translateZ(1px); }
+  .flash.to-back .backf, .flash.to-front .backf { transform: rotateY(180deg) translateZ(1px); }
   /* the flip: the card lifts a little as it turns, swings a few degrees past and settles */
   .flash.to-back { animation: toBack 0.62s both; }
   .flash.to-front { animation: toFront 0.62s both; }
   @keyframes toBack {
     0% { transform: rotateY(0deg) scale(1); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
-    50% { transform: rotateY(96deg) scale(1.045); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+    50% { transform: rotateY(96deg) scale(1.03); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
     82% { transform: rotateY(185deg) scale(1.005); animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1); }
     100% { transform: rotateY(180deg) scale(1); }
   }
   @keyframes toFront {
     0% { transform: rotateY(180deg) scale(1); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
-    50% { transform: rotateY(84deg) scale(1.045); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+    50% { transform: rotateY(84deg) scale(1.03); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
     82% { transform: rotateY(-5deg) scale(1.005); animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1); }
     100% { transform: rotateY(0deg) scale(1); }
   }
   .face {
-    grid-area: 1 / 1; position: relative; min-width: 0; backface-visibility: hidden; border-radius: 18px; border: 1px solid var(--border-strong);
+    grid-area: 1 / 1; position: relative; min-width: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 18px; border: 1px solid var(--border-strong);
     background: var(--card-face); box-shadow: var(--shadow-sm); padding: 28px 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center;
   }
   .card-wrap:hover .face { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-strong)); }
@@ -355,6 +384,11 @@
   .block { width: 100%; max-width: 500px; text-align: left; padding: 10px 14px; border-radius: 10px; background: var(--bg-hover); display: flex; flex-direction: column; gap: 3px; }
   .block p { font-size: 13.5px; line-height: 1.5; }
   .sent { font-style: italic; }
+  .ex { position: relative; padding-right: 40px; }
+  .copy { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; opacity: 0; transition: opacity 0.14s var(--ease); }
+  .copy :global(svg) { width: 14px; height: 14px; }
+  .ex:hover .copy, .copy:focus-visible, .copy.done { opacity: 1; }
+  .copy.done { color: var(--sage, var(--success)); }
   .cats { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
   .tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 2px; z-index: 2; }
   .grades { width: min(640px, 100%); display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; min-height: 74px; }
