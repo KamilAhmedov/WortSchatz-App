@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { Search, X, Plus, Upload, Download, Pencil, Trash2, Volume2, Copy, Tags, GraduationCap, RotateCcw, CalendarClock, ChevronDown, SearchX, BookOpen, Check, Rows3, Rows2, Info } from "@lucide/svelte";
+  import { Search, X, Plus, Upload, Download, Pencil, Trash2, Volume2, Copy, Tags, GraduationCap, RotateCcw, CalendarClock, ChevronDown, SearchX, BookOpen, Check, Rows3, Rows2, Info, BotMessageSquare } from "@lucide/svelte";
   import { onMount, tick } from "svelte";
-  import { app, deleteWords, openEditor, openExport, updateWord, updateWords, confirmDialog, toast, toastError, setPrefs } from "../lib/store.svelte";
+  import { app, deleteWords, openEditor, askAssistant, openExport, updateWord, updateWords, confirmDialog, toast, toastError, setPrefs } from "../lib/store.svelte";
   import { t, fmtNum, fmtDate, fmtDateTime, relDay, catName } from "../lib/i18n/index.svelte";
   import { searchWords, hasExactMatch } from "../lib/search";
   import { isDue, isLearned, isNew, learnPercent } from "../lib/srs";
@@ -96,7 +96,7 @@
     if (e.ctrlKey) {
       toggle(w.id);
       anchor = w.id;
-    } else if (e.shiftKey && anchor) {
+    } else if (e.shiftKey && anchor && filtered.some((x) => x.id === anchor)) {
       const a = filtered.findIndex((x) => x.id === anchor);
       const b = filtered.findIndex((x) => x.id === w.id);
       const [lo, hi] = a < b ? [a, b] : [b, a];
@@ -246,7 +246,7 @@
       <div class="with-icon search">
         <Search />
         <input class="input" bind:this={searchEl} bind:value={q} placeholder={t("w.search")} spellcheck="false" />
-        {#if q}<button class="icon-btn clr" aria-label="×" onclick={() => (q = "")}><X /></button>{:else}<span class="kbd slash">/</span>{/if}
+        {#if q}<button class="icon-btn clr" aria-label="×" onclick={() => { q = ""; searchEl?.focus(); }}><X /></button>{:else}<span class="kbd slash">/</span>{/if}
       </div>
       <div class="fsel"><Select size="sm" class={fArticle ? "set" : ""} prefix="{t("w.article")}:" bind:value={fArticle}
         options={[{ value: "", label: t("common.all") }, { value: "der", label: "der" }, { value: "die", label: "die" }, { value: "das", label: "das" }, { value: "none", label: t("w.none") }]} /></div>
@@ -354,6 +354,7 @@
           <div class="row" style="gap:6px">
             <button class="btn btn-sm btn-primary" onclick={() => openEditor(active)}><Pencil />{t("common.edit")}</button>
             <button class="btn btn-sm" onclick={() => speak(fullWord(active))}><Volume2 />{t("common.speak")}</button>
+            <button class="btn btn-sm btn-icon" data-tip={t("wa.ask")} aria-label={t("wa.ask")} onclick={() => askAssistant(active)}><BotMessageSquare /></button>
             <button class="btn btn-sm btn-icon" data-tip={t("common.copy")} onclick={() => copyWord(active)}><Copy /></button>
             <button class="btn btn-sm btn-icon" data-tip={t("common.delete")} onclick={() => del([active.id])}><Trash2 /></button>
           </div>
@@ -402,6 +403,7 @@
       <button onclick={() => openEditor(w)}><Pencil />{t("w.ctx.edit")}<span class="kbd">Enter</span></button>
       <button onclick={() => speak(fullWord(w))}><Volume2 />{t("w.ctx.speak")}</button>
       <button onclick={() => copyWord(w)}><Copy />{t("w.ctx.copy")}</button>
+      <button onclick={() => askAssistant(w)}><BotMessageSquare />{t("wa.ask")}</button>
       <div class="sepl"></div>
       <button onclick={() => updateWords([w.id], { nextReview: new Date().toISOString() }).then(() => toast(t("w.dueNowDone", { n: 1 })))}><CalendarClock />{t("w.sel.dueNow")}</button>
       <button onclick={() => { selected = new Set([w.id]); bulk("reset"); }}><RotateCcw />{t("w.sel.reset")}</button>
@@ -422,7 +424,7 @@
   .search { width: 280px; }
   .search .input { height: 32px; padding-right: 30px; }
   .clr { position: absolute; right: 3px; top: 3px; width: 26px; height: 26px; }
-  .slash { position: absolute; right: 8px; top: 7px; }
+  .slash { position: absolute; right: 8px; top: 7px; pointer-events: none; }
   .fsel { width: auto; max-width: 230px; min-width: 0; }
   .fsel :global(.sel-trigger.set) { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
   .dens button { padding: 0 7px; }

@@ -76,7 +76,7 @@ fn prefs_read() -> serde_json::Value {
 /// Merges `patch` into the preferences file (top-level keys).
 #[tauri::command]
 fn prefs_write(patch: serde_json::Value) -> Res<serde_json::Value> {
-    let mut p = paths::read_prefs();
+    let mut p = paths::read_prefs_strict()?;
     if let (Some(obj), Some(add)) = (p.as_object_mut(), patch.as_object()) {
         for (k, v) in add {
             if k == "reminders" {
@@ -226,21 +226,45 @@ fn open_url(url: String) -> Res<()> {
     Ok(())
 }
 
-/// Shows a file or folder in Explorer (only inside the data folder, or the exe itself).
+/// Files exported since the app started: "Open" may show these too, wherever they were saved.
+static EXPORTED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+fn exported(path: &str, r: Res<()>) -> Res<()> {
+    if r.is_ok() {
+        if let Ok(mut e) = EXPORTED.lock() {
+            e.push(PathBuf::from(path));
+        }
+    }
+    r
+}
+
+/// Shows a file or folder in Explorer (only inside the data folder, the app's own folder, or
+/// a file the user has just exported).
 #[tauri::command]
 fn open_path(path: String) -> Res<()> {
     let p = PathBuf::from(&path);
     let data = paths::data_dir();
     let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf()));
     let web = paths::webview_dir();
-    let allowed = p.starts_with(&data) || exe_dir.as_ref().is_some_and(|d| p.starts_with(d)) || web.as_ref().is_some_and(|w| p.starts_with(w));
+    let allowed = p.starts_with(&data) || exe_dir.as_ref().is_some_and(|d| p.starts_with(d)) || web.as_ref().is_some_and(|w| p.starts_with(w))
+        || EXPORTED.lock().is_ok_and(|e| e.contains(&p));
     if !allowed {
         return Err("Bu konum açılamaz.".into());
     }
     if p.is_dir() {
         std::process::Command::new("explorer").arg(&p).spawn().map_err(|e| e.to_string())?;
     } else {
-        std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn().map_err(|e| e.to_string())?;
+        // only the path in quotes: with the whole argument quoted, Explorer opens Documents
+        // instead when the path has a space in it
+        let mut c = std::process::Command::new("explorer");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.raw_arg(format!("/select,\"{}\"", p.display()));
+        }
+        #[cfg(not(windows))]
+        c.arg(&p);
+        c.spawn().map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -271,7 +295,10 @@ async fn pick_save(app: tauri::AppHandle, title: String, file_name: String, name
     }
     let mut p = d.blocking_save_file()?.into_path().ok()?;
     if p.extension().map(|e| !e.eq_ignore_ascii_case(&ext)).unwrap_or(true) {
-        p.set_extension(&ext);
+        // added, not replaced: "liste 24.12" becomes "liste 24.12.xlsx", never "liste 24.xlsx"
+        let mut full = p.into_os_string();
+        full.push(format!(".{ext}"));
+        p = PathBuf::from(full);
     }
     Some(p.display().to_string())
 }
@@ -285,7 +312,7 @@ fn import_preview(db: State<Db>, path: String, owner: Option<String>) -> Res<tra
 fn import_stats(db: State<Db>, days: Vec<transfer::StatDay>) -> Res<transfer::ImportResult> {
     let mut c = lock(&db);
     if c.query_row("SELECT COUNT(*) FROM daily_stats", [], |r| r.get::<_, i64>(0)).unwrap_or(0) > 0 {
-        backup::make(&c, "safety")?;
+        backup::make_safety(&c)?;
     }
     transfer::commit_stats(&mut c, &days)
 }
@@ -294,24 +321,25 @@ fn import_stats(db: State<Db>, days: Vec<transfer::StatDay>) -> Res<transfer::Im
 fn import_commit(db: State<Db>, rows: Vec<transfer::ImportRow>, on_existing: String, with_progress: bool) -> Res<transfer::ImportResult> {
     let mut c = lock(&db);
     if c.query_row("SELECT COUNT(*) FROM words", [], |r| r.get::<_, i64>(0)).unwrap_or(0) > 0 {
-        backup::make(&c, "safety")?;
+        backup::make_safety(&c)?;
     }
     transfer::commit(&mut c, &rows, &on_existing, with_progress)
 }
 
 #[tauri::command]
 fn export_excel(path: String, words: Vec<db::Word>, columns: Vec<transfer::ExportColumn>, sheet: String) -> Res<()> {
-    transfer::export_excel(&PathBuf::from(path), &words, &columns, &sheet)
+    exported(&path, transfer::export_excel(&PathBuf::from(&path), &words, &columns, &sheet))
 }
 
 #[tauri::command]
 fn export_csv(path: String, words: Vec<db::Word>) -> Res<()> {
-    transfer::export_csv(&PathBuf::from(path), &words)
+    exported(&path, transfer::export_csv(&PathBuf::from(&path), &words))
 }
 
 #[tauri::command]
 async fn export_pdf(window: tauri::WebviewWindow, path: String, landscape: bool) -> Res<()> {
-    pdf::print_to_pdf(&window, &PathBuf::from(path), landscape).await
+    let r = pdf::print_to_pdf(&window, &PathBuf::from(&path), landscape).await;
+    exported(&path, r)
 }
 
 /* ------------------------------------------------------------------ backups */
@@ -324,6 +352,12 @@ fn backups_list() -> Vec<backup::BackupInfo> {
 #[tauri::command]
 fn backup_now(db: State<Db>) -> Res<backup::BackupInfo> {
     backup::make(&lock(&db), "manual")
+}
+
+/// The health problem found in the database, if any (checked at start and every hour).
+#[tauri::command]
+fn data_health() -> Option<String> {
+    backup::health()
 }
 
 #[tauri::command]
@@ -339,7 +373,7 @@ fn backup_delete(path: String) -> Res<()> {
 #[tauri::command]
 fn data_reset(db: State<Db>) -> Res<()> {
     let c = lock(&db);
-    backup::make(&c, "safety")?;
+    backup::make_safety(&c)?;
     db::wipe(&c)
 }
 
@@ -363,7 +397,7 @@ fn reminders_get() -> ReminderState {
 #[cfg(windows)]
 #[tauri::command]
 fn reminders_set(settings: notify::Reminders) -> Res<ReminderState> {
-    let mut p = paths::read_prefs();
+    let mut p = paths::read_prefs_strict()?;
     p["reminders"] = serde_json::to_value(&settings).map_err(|e| e.to_string())?;
     paths::write_prefs(&p)?;
     let installed = setup::is_installed_copy();
@@ -415,7 +449,7 @@ pub fn run() {
                 let _ = app.emit("open-link", link);
             }
         }));
-        let conn = match db::open(&paths::db_file()) {
+        let conn = match backup::open_at_start(&paths::db_file()) {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("{e}");
@@ -463,6 +497,7 @@ pub fn run() {
             export_csv,
             export_pdf,
             backups_list,
+            data_health,
             backup_now,
             backup_restore,
             backup_delete,

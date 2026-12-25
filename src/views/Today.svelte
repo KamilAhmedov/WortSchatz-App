@@ -6,8 +6,10 @@
   import { t, fmtDate, fmtNum, relDay, catName, i18n, localDate } from "../lib/i18n/index.svelte";
   import { addDays, bestStreak, fullWord, localDay } from "../lib/util";
 
-  const hour = new Date().getHours();
-  const greet = hour < 5 ? "greet.night" : hour < 12 ? "greet.morning" : hour < 18 ? "greet.day" : hour < 22 ? "greet.evening" : "greet.night";
+  // read from the app's clock: the page may stay open past midnight
+  const today = $derived(new Date(app.now));
+  const hour = $derived(today.getHours());
+  const greet = $derived(hour < 5 ? "greet.night" : hour < 12 ? "greet.morning" : hour < 18 ? "greet.day" : hour < 22 ? "greet.evening" : "greet.night");
 
   const total = $derived(app.words.length);
   const learnedPct = $derived(total ? Math.round((app.learnedCount / total) * 100) : 0);
@@ -25,7 +27,7 @@
   const week = $derived.by(() => {
     const m = new Map(app.stats.map((s) => [s.date, s]));
     return Array.from({ length: 7 }, (_, i) => {
-      const d = addDays(new Date(), i - 6);
+      const d = addDays(today, i - 6);
       const s = m.get(localDay(d));
       const label = localDate(d, { weekday: "short" });
       return { label, values: [s?.reviewCount ?? 0, s?.practiceCount ?? 0], title: `${fmtDate(d, { weekday: "long", day: "numeric", month: "short" })}: ${(s?.reviewCount ?? 0) + (s?.practiceCount ?? 0)}` };
@@ -53,7 +55,7 @@
     <div class="page-head anim-up">
       <div>
         <div class="page-title">{t(greet)}</div>
-        <div class="page-sub">{fmtDate(new Date(), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
+        <div class="page-sub">{fmtDate(today, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
       </div>
       <div class="row">
         <button class="btn" onclick={() => (app.importOpen = true)}><Upload />{t("today.empty.import")}</button>

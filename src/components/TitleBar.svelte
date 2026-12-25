@@ -47,7 +47,7 @@
   </div>
 
   <div class="center" data-tauri-drag-region>
-    <button class="search" data-tour="search" onclick={() => (app.paletteOpen = true)}>
+    <button class="search" data-tour="search" onmousedown={(e) => e.preventDefault()} onclick={() => (app.paletteOpen = true)}>
       <Search />
       <span class="grow ellipsis">{t("tb.search")}</span>
       <span class="kbd">Ctrl K</span>

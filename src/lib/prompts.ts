@@ -59,15 +59,23 @@ JSON format:
   "category": "the best fitting one of: ${CATEGORIES.join(", ")}"
 }
 
-translation rules:
-- Write the meanings ONLY in ${L}.
-- The main, most common meaning comes FIRST.
-- If the word has other genuinely different, common meanings, add them separated by commas (at most 4). One meaning only? Write only that.
-- Do not repeat near-synonyms; only truly different meanings.
+${translationRules(L)}
 
 ${sentenceRules(level)}
 
-grammarInfo rules (one line, short, no filler):
+${grammarRules()}`;
+}
+
+export function translationRules(L: string) {
+  return `translation rules:
+- Write the meanings ONLY in ${L}.
+- The main, most common meaning comes FIRST.
+- If the word has other genuinely different, common meanings, add them separated by commas (at most 4). One meaning only? Write only that.
+- Do not repeat near-synonyms; only truly different meanings.`;
+}
+
+export function grammarRules() {
+  return `grammarInfo rules (one line, short, no filler):
 - Noun: the plural. Example: "Plural: die Häuser" (no plural: "Plural: -")
 - Verb: Partizip II with its auxiliary; if irregular, Präteritum too. Example: "Partizip II: gegangen (sein) · Präteritum: ging"
 - Adjective/adverb: irregular comparison if any. Example: "gut → besser → am besten"
@@ -77,7 +85,7 @@ grammarInfo rules (one line, short, no filler):
 - "article" is "none" for everything that is not a noun.`;
 }
 
-function sentenceRules(level: SentenceLevel) {
+export function sentenceRules(level: SentenceLevel) {
   return `sentence rules (the sentence must TEACH the word):
 - One complete sentence that a native speaker would really say or write in daily life. It must make logical sense in the real world: no absurd, surreal or contradictory combinations.
 - Use the word in its MAIN meaning (the first meaning in "translation"), correctly inflected for this sentence.
@@ -281,6 +289,7 @@ export function practicePrompt(words: Word[], level: string, lang: string) {
 Write ONE sentence for EACH of these words: [${words.map((w) => w.word).join(", ")}].
 Return only this JSON object:
 {"sentences":[{
+  "target":"the word from the list this sentence is for, copied exactly",
   "sentenceDe":"a grammatically flawless German sentence that uses the target word",
   "sentenceL1":"a natural ${L} translation of the whole sentence",
   "hints":["a short grammar hint in ${L}","hint 2"],
@@ -293,6 +302,7 @@ RULES:
 }
 
 export interface PracticeItem {
+  target?: string;
   sentenceDe: string;
   sentenceL1: string;
   hints: string[];
@@ -307,6 +317,7 @@ export function readPractice(raw: any): PracticeItem[] {
     .map((x: any) => ({ ...x, sentenceL1: x?.sentenceL1 ?? x?.sentenceAz ?? x?.sentenceTr ?? x?.sentenceEn }))
     .filter((x: any) => x && typeof x.sentenceDe === "string" && typeof x.sentenceL1 === "string" && x.sentenceDe.trim() && x.sentenceL1.trim())
     .map((x: any) => ({
+      target: typeof x.target === "string" ? x.target.trim() : "",
       sentenceDe: x.sentenceDe.trim(),
       sentenceL1: x.sentenceL1.trim(),
       hints: Array.isArray(x.hints) ? x.hints.filter((h: unknown) => typeof h === "string") : [],
@@ -316,6 +327,30 @@ export function readPractice(raw: any): PracticeItem[] {
             .filter((w: any) => typeof w.l1 === "string" && typeof w.de === "string")
         : [],
     }));
+}
+
+/**
+ * Which word each sentence is for: by the word the model names, else by finding the word in the
+ * sentence, else by its place, but only when no sentence is missing. A sentence that fits no word is
+ * left out: its answer would be counted for the wrong one.
+ */
+export function pairPractice(items: PracticeItem[], words: Word[]): (PracticeItem & { word: Word })[] {
+  const low = (s: string) => s.toLowerCase().replace(/^(der|die|das)\s+/, "").trim();
+  const free = [...words];
+  const take = (w: Word | undefined) => (w ? free.splice(free.indexOf(w), 1)[0] : undefined);
+  const out: (Word | undefined)[] = items.map((it) => (it.target ? take(free.find((w) => low(w.word) === low(it.target!))) : undefined));
+  items.forEach((it, i) => {
+    if (out[i]) return;
+    const sentence = it.sentenceDe.toLowerCase();
+    out[i] = take(free.find((w) => {
+      const b = low(w.word);
+      return b.length >= 3 && sentence.includes(b.length > 5 ? b.slice(0, -2) : b);
+    }));
+  });
+  items.forEach((_, i) => {
+    if (!out[i] && items.length === words.length && free.includes(words[i])) out[i] = take(words[i]);
+  });
+  return items.flatMap((it, i) => (out[i] ? [{ ...it, word: out[i]! }] : []));
 }
 
 export function evalPrompt(item: PracticeItem, answer: string, lang: string) {
@@ -375,8 +410,10 @@ export function autoHints(sentence: string, t: (k: string, v?: Record<string, st
 /* ---------------------------------------------------------------- assistant */
 
 export const QUICK_TASKS = [
-  { id: "add", ask: true },
+  { id: "text", ask: true },
   { id: "fix", ask: true },
+  { id: "roleplay", ask: false },
+  { id: "add", ask: true },
   { id: "explain", ask: true },
   { id: "grammar", ask: true },
   { id: "talk", ask: true },

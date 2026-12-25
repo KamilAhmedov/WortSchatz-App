@@ -71,6 +71,7 @@ export const api = {
   backupNow: () => call<BackupInfo>("backup_now"),
   backupRestore: (path: string) => call<void>("backup_restore", { path }),
   backupDelete: (path: string) => call<void>("backup_delete", { path }),
+  dataHealth: () => call<string | null>("data_health"),
   dataReset: () => call<void>("data_reset"),
 
   remindersGet: () => call<ReminderState>("reminders_get"),

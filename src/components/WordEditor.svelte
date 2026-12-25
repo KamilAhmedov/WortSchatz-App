@@ -44,15 +44,18 @@
       return;
     }
     sentBusy = true;
+    const id = ++reqId;
+    const asked = word.trim();
     try {
       const raw = await withFallback("addWord", (p, model) =>
-        askJson(p, { user: sentencePrompt({ word: word.trim(), article, translation: translation.trim() }, level, sentence.trim()), model, temperature: 0.7, maxTokens: 400 }),
+        askJson(p, { user: sentencePrompt({ word: asked, article, translation: translation.trim() }, level, sentence.trim()), model, temperature: 0.7, maxTokens: 400 }),
       );
+      if (stale(id, asked)) return;
       const s = String((raw as any)?.sentence ?? "").trim();
       if (!s) throw new Error(t("ai.err.empty"));
       sentence = s;
     } catch (e) {
-      toast(aiErrorText(e), "bad");
+      if (!stale(id, asked)) toast(aiErrorText(e), "bad");
     } finally {
       sentBusy = false;
     }
@@ -91,6 +94,10 @@
     addingCat = false;
   }
 
+  /** An AI answer belongs to the word it was asked for: a newer request, another word or a saved form make it stale. */
+  let reqId = 0;
+  const stale = (id: number, asked: string) => id !== reqId || word.trim().toLowerCase() !== asked.toLowerCase();
+
   async function aiFill() {
     splitArticle();
     if (!word.trim()) {
@@ -99,8 +106,11 @@
       return;
     }
     aiBusy = true;
+    const id = ++reqId;
+    const asked = word.trim();
     try {
-      const raw = await withFallback("addWord", (p, model) => askJson(p, { user: addWordPrompt(word.trim(), mLang, level), model, temperature: 0.2, maxTokens: 1400 }));
+      const raw = await withFallback("addWord", (p, model) => askJson(p, { user: addWordPrompt(asked, mLang, level), model, temperature: 0.2, maxTokens: 1400 }));
+      if (stale(id, asked)) return;
       const r = readAddWord(raw);
       if (r.word && r.word.toLowerCase() === word.trim().toLowerCase()) word = r.word;
       article = r.article;
@@ -111,13 +121,14 @@
       aiFilled = true;
       if (app.prefs.meaningLang !== mLang) setPrefs({ meaningLang: mLang });
     } catch (e) {
-      toast(aiErrorText(e), "bad");
+      if (!stale(id, asked)) toast(aiErrorText(e), "bad");
     } finally {
       aiBusy = false;
     }
   }
 
   async function save(next = false) {
+    if (saving) return; // a second Ctrl+Enter while saving must not add the word twice
     splitArticle();
     if (!word.trim() || !translation.trim()) {
       toast(t("ed.required"), "warn");
@@ -137,6 +148,10 @@
         toast(t("ed.saved", { w: fullWord(w) }));
         if (next) {
           word = ""; article = "none"; translation = ""; sentence = ""; grammarInfo = ""; category = ["Genel"]; aiFilled = false;
+          // an AI answer still on its way belonged to the saved word
+          reqId++;
+          aiBusy = false;
+          sentBusy = false;
           wordEl?.focus();
         } else closeEditor();
       }
@@ -173,7 +188,7 @@
 
     <!-- AI fill: one quiet strip under the word -->
     <div class="ai-strip">
-      <button class="btn ai-btn" class:filled={aiFilled} onclick={aiFill} disabled={aiBusy || !aiReady}
+      <button class="btn ai-btn" class:filled={aiFilled} onclick={aiFill} disabled={aiBusy || sentBusy || !aiReady}
         data-tip={!app.online ? t("gate.offlineShort") : !app.hasAiKey ? t("gate.noKey.title") : null} data-tip-pos="top">
         {#if aiBusy}<LoaderCircle class="spin" />{t("ed.aiFilling")}{:else if aiFilled}<Check />{t("ed.aiFill")}{:else}<Sparkles />{t("ed.aiFill")}{/if}
       </button>

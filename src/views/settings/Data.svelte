@@ -2,7 +2,7 @@
   import { Folder, Database, FileCog, KeyRound, Archive, AppWindow, HardDrive, FolderOpen, Copy, Upload, Download, RotateCcw, Trash2, Plus, LoaderCircle, TriangleAlert } from "@lucide/svelte";
   import type { Component } from "svelte";
   import { onMount } from "svelte";
-  import { app, confirmDialog, openExport, reloadAll, reloadInfo, setPrefs, toast, toastError } from "../../lib/store.svelte";
+  import { app, confirmDialog, openExport, reloadAll, reloadInfo, reloadPrefs, setPrefs, toast, toastError } from "../../lib/store.svelte";
   import { api } from "../../lib/api";
   import { t, fmtDateTime } from "../../lib/i18n/index.svelte";
   import { formatBytes } from "../../lib/util";
@@ -10,9 +10,11 @@
 
   let backups = $state<BackupInfo[]>([]);
   let busy = $state(false);
+  let health = $state<string | null>(null);
 
   async function loadBackups() {
     try {
+      api.dataHealth().then((h) => (health = h)).catch(() => {});
       backups = await api.backupsList();
     } catch (e) {
       toastError(e);
@@ -56,7 +58,7 @@
     busy = true;
     try {
       await api.backupRestore(path);
-      await reloadAll();
+      await Promise.all([reloadAll(), reloadPrefs()]);
       await loadBackups();
       toast(t("se.d.restored"), "ok");
     } catch (e) {
@@ -137,8 +139,14 @@
     </div>
     {#if app.pref("autoBackup")}
       <div class="srow">
-        <div class="st"><strong>{t("se.d.keep")}</strong></div>
+        <div class="st"><strong>{t("se.d.keep")}</strong><span class="hint">{t("se.d.keepHint")}</span></div>
         <div class="seg">{#each [3, 7, 14, 30] as n (n)}<button class:on={app.pref("backupKeep") === n} onclick={() => setPrefs({ backupKeep: n })}>{n}</button>{/each}</div>
+      </div>
+    {/if}
+    {#if health}
+      <div class="srow hb" role="alert">
+        <TriangleAlert />
+        <div class="st"><strong>{t("se.d.healthBad")}</strong><span class="hint">{t("se.d.healthText")}</span></div>
       </div>
     {/if}
     <div class="srow col">
@@ -157,6 +165,7 @@
                 <span class="bn">{fmtDateTime(b.created)}</span>
                 <span class="hint">{formatBytes(b.size)} · {b.name}</span>
               </div>
+              {#if b.tier === "weekly" || b.tier === "monthly"}<span class="badge violet">{t(`se.d.tier.${b.tier}`)}</span>{/if}
               <span class="badge" class:info={b.kind === "manual"} class:warn={b.kind === "safety"}>{t(`se.d.kind.${b.kind}`)}</span>
               <button class="btn btn-sm" onclick={() => restore(b.path, fmtDateTime(b.created))} disabled={busy}><RotateCcw />{t("se.d.restore")}</button>
               <button class="icon-btn" aria-label={t("common.delete")} onclick={() => remove(b)}><Trash2 /></button>
@@ -197,5 +206,8 @@
   .bi .icon-btn { width: 26px; height: 26px; }
   .bi .icon-btn :global(svg) { width: 14px; height: 14px; }
   .dz { color: var(--danger) !important; }
+  .hb { gap: 10px; background: var(--danger-soft); }
+  .hb > :global(svg) { width: 16px; height: 16px; color: var(--danger); flex-shrink: 0; }
+  .hb strong { color: var(--danger); }
   .danger { border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Volume2, Pencil, Undo2, ListOrdered, PartyPopper, Dumbbell, House, Coffee, Plus, RotateCw, Frown, Brain, ThumbsUp, Zap, PanelRightClose, PanelRightOpen, Shuffle, Copy, Check } from "@lucide/svelte";
-  import { app, go, openEditor, reviewWord, undoReview, setPrefs, toast, toastError } from "../lib/store.svelte";
+  import { Volume2, Pencil, Undo2, ListOrdered, PartyPopper, Dumbbell, House, Coffee, Plus, RotateCw, Frown, Brain, ThumbsUp, Zap, PanelRightClose, PanelRightOpen, Shuffle, Copy, Check, BotMessageSquare } from "@lucide/svelte";
+  import { app, go, openEditor, askAssistant, reviewWord, undoReview, setPrefs, toast, toastError } from "../lib/store.svelte";
   import { t, relDay, fmtNum, catName } from "../lib/i18n/index.svelte";
   import { nextReview, previewIntervals, learnPercent, srsConfig, type Grade } from "../lib/srs";
   import { fullWord, localDay } from "../lib/util";
@@ -8,8 +8,10 @@
   import type { Word } from "../lib/types";
 
   // the session is a snapshot of ids; the words themselves stay live (edits show up)
+  const only = app.reviewFocus ? new Set(app.reviewFocus) : null;
+  app.reviewFocus = null;
   let queue = $state<string[]>(
-    [...app.due].sort((a, b) => a.nextReview.localeCompare(b.nextReview)).map((w) => w.id),
+    app.due.filter((w) => !only || only.has(w.id)).sort((a, b) => a.nextReview.localeCompare(b.nextReview)).map((w) => w.id),
   );
   let index = $state(0);
   let flipped = $state(false);
@@ -17,13 +19,23 @@
   let turn = $state<"" | "to-back" | "to-front">("");
   let busy = $state(false);
   let showQueue = $state(true);
-  let hard = $state(0);
+  // every answer of the session (the undo list below keeps only the last 20)
+  let answers = $state<{ id: string; hard: boolean }[]>([]);
+  const hard = $derived(answers.filter((a) => a.hard).length);
   let againIds = $state<Set<string>>(new Set());
   let history = $state<{ before: Word; index: number; requeued: boolean; day: string }[]>([]);
 
   const byId = $derived(new Map(app.words.map((w) => [w.id, w])));
   const card = $derived(byId.get(queue[index] ?? ""));
   const done = $derived(index >= queue.length);
+  // a word deleted meanwhile (by the assistant, from another window…) leaves the session instead of a blank card
+  $effect(() => {
+    if (index < queue.length && !byId.has(queue[index])) queue = queue.filter((id, i) => i < index || byId.has(id));
+  });
+  // "nothing to review" is on the screen and a word becomes due (one was just added, or a new day began)
+  $effect(() => {
+    if (!queue.length && app.due.length) restartWithDue();
+  });
   const front = $derived(app.prefs.reviewFront ?? "german");
   const srs = $derived(srsConfig(app.prefs.srs));
   const preview = $derived(card ? previewIntervals(card, srs) : null);
@@ -85,7 +97,7 @@
         queue = [...queue, card.id];
         requeued = true;
       }
-      if (g <= 2) hard++;
+      answers = [...answers, { id: card.id, hard: g <= 2 }];
       history = [...history.slice(-19), { before, index, requeued, day }];
       // the next card simply fades in, already on its front: no turning back of the old one
       setTimeout(() => {
@@ -101,8 +113,12 @@
   }
 
   async function undo() {
+    if (busy) return;
+    // a word deleted since then cannot be taken back: go on to the answer before it
+    const alive = history.filter((x) => byId.has(x.before.id));
+    if (alive.length < history.length) history = alive;
     const h = history.at(-1);
-    if (!h || busy) return;
+    if (!h) return;
     busy = true;
     try {
       const b = h.before;
@@ -118,6 +134,8 @@
       turn = "";
       flipped = true;
       history = history.slice(0, -1);
+      const last = answers.map((a) => a.id).lastIndexOf(b.id);
+      answers = answers.filter((_, i) => i !== last);
       toast(t("rv.undone"), "info");
     } catch (e) {
       toastError(e);
@@ -139,7 +157,9 @@
   function restartWithDue() {
     queue = [...app.due].sort((a, b) => a.nextReview.localeCompare(b.nextReview)).map((w) => w.id);
     index = 0;
-    hard = 0;
+    answers = [];
+    flipped = false;
+    turn = "";
     againIds = new Set();
     history = [];
   }
@@ -162,8 +182,7 @@
   }
 
   function practiceHard() {
-    const ids = history.filter((h) => h.before.id).map((h) => h.before.id);
-    app.practiceFocus = [...new Set(ids)];
+    app.practiceFocus = [...new Set(answers.filter((a) => a.hard).map((a) => a.id))];
     go("practice");
   }
 
@@ -173,6 +192,8 @@
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (e.ctrlKey && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
     if (e.ctrlKey || e.altKey) return;
+    // a key held down repeats: it must not flip back and forth or grade the next cards too
+    if (e.repeat) return;
     if (!card) return;
     if (e.code === "Space" || e.key === "Enter") { e.preventDefault(); flip(); }
     else if (flipped && ["1", "2", "3", "4"].includes(e.key)) { e.preventDefault(); grade(Number(e.key) as Grade); }
@@ -225,7 +246,7 @@
         <div class="finish anim-up" data-tour="review-finish">
           <div class="confetti"><PartyPopper /></div>
           <h2>{t("rv.done.title")}</h2>
-          <p>{t("rv.done.text", { n: fmtNum(history.length), h: hard })}</p>
+          <p>{t("rv.done.text", { n: fmtNum(answers.length), h: hard })}</p>
           <div class="row" style="margin-top:10px">
             <button class="btn btn-primary btn-lg" onclick={() => go("today")}><House />{t("rv.done.home")}</button>
             {#if hard}<button class="btn btn-lg" onclick={practiceHard}><Dumbbell />{t("rv.done.practice")}</button>{/if}
@@ -239,6 +260,7 @@
             <div class="tools">
               <button class="icon-btn" data-tip={t("common.speak") + " · S"} onclick={(e) => { e.stopPropagation(); say(); }}><Volume2 /></button>
               <button class="icon-btn" data-tip={t("rv.edit") + " · E"} onclick={(e) => { e.stopPropagation(); openEditor(card); }}><Pencil /></button>
+              {#if flipped}<button class="icon-btn" data-tip={t("wa.ask")} aria-label={t("wa.ask")} onclick={(e) => { e.stopPropagation(); askAssistant(card); }}><BotMessageSquare /></button>{/if}
             </div>
           {/snippet}
           <!-- svelte-ignore a11y_click_events_have_key_events -->

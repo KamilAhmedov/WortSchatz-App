@@ -82,6 +82,8 @@ export interface BackupInfo {
   path: string;
   size: number;
   kind: "auto" | "manual" | "safety";
+  /** why an automatic backup is kept: "daily" | "weekly" | "monthly" */
+  tier: "" | "daily" | "weekly" | "monthly";
   created: string;
 }
 

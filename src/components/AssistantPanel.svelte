@@ -1,26 +1,24 @@
-<script lang="ts" module>
-  import type { Actions } from "../lib/assistant";
-  type Msg = {
-    id: number; role: "user" | "assistant"; text: string; error?: boolean;
-    actions?: Actions;
-    /** which offered actions the user already took */
-    added?: string[]; edited?: boolean; opened?: boolean;
-  };
-  // lives for the whole session, so closing the panel keeps the conversation
-  const chat = $state<{ msgs: Msg[] }>({ msgs: [] });
-  let seq = 0;
-</script>
-
 <script lang="ts">
-  import { Bot, X, Send, Trash2, Sparkles, Plus, Pencil, Copy, Check, LoaderCircle, Volume2, SpellCheck, BookOpen, GraduationCap, MessagesSquare, Target, CircleHelp, Quote, Ellipsis } from "@lucide/svelte";
+  import { Bot, X, Send, Trash2, Sparkles, Plus, Pencil, Copy, Check, LoaderCircle, Volume2, SpellCheck, BookOpen, GraduationCap, MessagesSquare, Target, CircleHelp, Quote, Ellipsis, ScanText, Drama, Languages, Flag, BotMessageSquare } from "@lucide/svelte";
   import type { Component } from "svelte";
   import { fly } from "svelte/transition";
   import { tick } from "svelte";
   import AiGate from "./AiGate.svelte";
   import Select from "./Select.svelte";
-  import { app, addWord, openEditor, toast, toastError, updateWord, go } from "../lib/store.svelte";
+  import { app, addWord, addedToast, openEditor, toast, toastError, updateWord, go } from "../lib/store.svelte";
+  import { chat, push, byId, type Msg } from "../lib/chat.svelte";
+  import {
+    harvestPrompt, readHarvest, HARVEST_MAX_CHARS, fixPrompt, readFix, roleplaySystem, roleplayWords, readRoleplay, ROLEPLAY_OPEN, RP_HISTORY,
+    WORD_ASKS, wordAskMessage, alternate, COMMANDS, matchCommands, parseCommand, type CommandId, type WordAsk,
+  } from "../lib/assistantModes";
+  import { meaningLang, sentenceLevel } from "../lib/prompts";
+  import { normalize } from "../lib/search";
+  import type { Word } from "../lib/types";
+  import HarvestCard from "./assistant/HarvestCard.svelte";
+  import FixCard from "./assistant/FixCard.svelte";
+  import RolePlaySetup from "./assistant/RolePlaySetup.svelte";
   import { t, i18n, LANGS, catName } from "../lib/i18n/index.svelte";
-  import { askText, aiErrorText, taskRun, withFallback } from "../lib/ai";
+  import { askText, askJson, aiErrorText, taskRun, withFallback } from "../lib/ai";
   import { assistantSystem, quickTaskMessage, QUICK_TASKS, type QuickTask, type AddWordAction } from "../lib/prompts";
   import { listContext, readTools, runTools, readReply, hasActions, toolsPrompt, type EditAction, type OpenAction } from "../lib/assistant";
   import { ArrowRight, Wand2, Search as SearchIcon } from "@lucide/svelte";
@@ -39,7 +37,7 @@
   const run = $derived(taskRun("chat"));
 
   // quick actions: as many chips as fit in one row, the rest behind "More"
-  const QUICK_ICON: Record<QuickTask, Component> = { add: Plus, fix: SpellCheck, explain: BookOpen, grammar: GraduationCap, talk: MessagesSquare, weak: Target, quiz: CircleHelp, example: Quote };
+  const QUICK_ICON: Record<QuickTask, Component> = { text: ScanText, roleplay: Drama, add: Plus, fix: SpellCheck, explain: BookOpen, grammar: GraduationCap, talk: MessagesSquare, weak: Target, quiz: CircleHelp, example: Quote };
   let quickEl: HTMLDivElement | undefined = $state();
   let measureEl: HTMLDivElement | undefined = $state();
   let fit = $state<number>(QUICK_TASKS.length);
@@ -96,18 +94,83 @@
     listEl?.scrollTo({ top: listEl.scrollHeight, behavior: "smooth" });
   }
 
-  async function send(textOverride?: string) {
-    let text = (textOverride ?? input).trim();
-    if (!text || busy) return;
-    if (pending && !textOverride) {
-      text = quickTaskMessage(pending, text, replyLang);
-      pending = null;
-    }
+  /* ---------------------------------------------------------------- slash commands (offline) */
+  const cmdName = (id: CommandId) => t(`cmd.${id}`);
+  let cmdIdx = $state(0);
+  let cmdClosed = $state(false);
+  const cmds = $derived(cmdClosed ? [] : matchCommands(input, cmdName));
+  const slashHint = $derived(t("as.slashHint").split("/"));
+  function pickCmd(id: CommandId) {
     input = "";
-    chat.msgs.push({ id: ++seq, role: "user", text });
+    cmdClosed = false;
+    tick().then(autosize);
+    quick(id, COMMANDS.find((c) => c.id === id)?.input ?? false);
+  }
+
+  /** the ordinary conversation, without the cards of the special modes */
+  function chatHistory() {
+    return alternate(chat.msgs.filter((m) => !m.error && !m.side && m.rp == null && m.text).slice(-12));
+  }
+
+  /** runs one request of a special mode, with the panel's busy state and an error bubble */
+  async function guarded(fn: () => Promise<void>) {
     busy = true;
     scrollDown();
-    const history = chat.msgs.slice(-13, -1).filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
+    try {
+      await fn();
+    } catch (e) {
+      push({ role: "assistant", text: aiErrorText(e), error: true, side: true });
+    } finally {
+      busy = false;
+      status = "";
+      scrollDown();
+      inputEl?.focus();
+    }
+  }
+
+  function clearInput() {
+    input = "";
+    tick().then(autosize);
+  }
+
+  async function send(textOverride?: string, shown?: string) {
+    let text = (textOverride ?? input).trim();
+    if (!text || busy) return;
+    if (textOverride == null) {
+      const c = parseCommand(text, cmdName);
+      if (c) {
+        clearInput();
+        const needs = COMMANDS.find((x) => x.id === c.id)?.input;
+        if (needs && c.rest) {
+          pending = c.id;
+          input = c.rest;
+          return send();
+        }
+        return quick(c.id, !!needs);
+      }
+      if (pending === "text" || pending === "fix") {
+        const mode = pending;
+        pending = null;
+        clearInput();
+        return mode === "text" ? harvest(text) : fixText(text);
+      }
+      if (pending) {
+        shown = `${t(`chat.task.${pending}`)} · ${text}`;
+        text = quickTaskMessage(pending, text, replyLang);
+        pending = null;
+      } else if (chat.rp) {
+        clearInput();
+        return rpTurn(text);
+      } else if (aboutWord) {
+        shown = text;
+        text = wordAskMessage("free", aboutWord, text, replyLang);
+      }
+    }
+    const history = chatHistory();
+    clearInput();
+    push({ role: "user", text, shown });
+    busy = true;
+    scrollDown();
     try {
       const system = `${assistantSystem(replyLang)}\n${toolsPrompt(app.words)}\n\nTHE USER'S WORD LIST:\n${listContext(app.words, text)}`;
       // up to three look-ups: the model asks for data, the app answers, the model goes on
@@ -123,9 +186,9 @@
         user = `APP DATA (from the app, not written by the user):\n${runTools(tools, app.words, app.stats)}\n\nNow answer the user's last message with this. Do not ask for the same data again.`;
       }
       const { text: reply, actions } = readReply(raw, app.words);
-      chat.msgs.push({ id: ++seq, role: "assistant", text: reply || (hasActions(actions) ? t("as.ready") : t("as.empty")), actions: hasActions(actions) ? actions : undefined });
+      push({ role: "assistant", text: reply || (hasActions(actions) ? t("as.ready") : t("as.empty")), actions: hasActions(actions) ? actions : undefined });
     } catch (e) {
-      chat.msgs.push({ id: ++seq, role: "assistant", text: aiErrorText(e), error: true });
+      push({ role: "assistant", text: aiErrorText(e), error: true });
     } finally {
       busy = false;
       status = "";
@@ -135,25 +198,146 @@
   }
 
   function quick(id: QuickTask, ask: boolean) {
+    if (id === "roleplay") return rpSetup();
     if (!ask) {
-      send(quickTaskMessage(id, "", replyLang));
+      send(quickTaskMessage(id, "", replyLang), t(`chat.task.${id}`));
       return;
     }
     pending = id;
     inputEl?.focus();
   }
 
-  async function addAction(m: Msg, a: AddWordAction) {
+  /* ---------------------------------------------------------------- words from a text: 1 request */
+  function harvest(raw: string) {
+    const cut = raw.length > HARVEST_MAX_CHARS;
+    const text = cut ? raw.slice(0, HARVEST_MAX_CHARS).replace(/\s+\S*$/, "") : raw;
+    push({ role: "user", text, side: true });
+    status = t("hv.reading");
+    return guarded(async () => {
+      const lang = meaningLang(app.prefs.meaningLang, i18n.lang);
+      const res = await withFallback("addWord", (p, model) => askJson(p, { user: harvestPrompt(text, lang), model, temperature: 0.2, maxTokens: 4000 }));
+      push({
+        role: "assistant", text: "", side: true,
+        harvest: { candidates: readHarvest(res), sel: [], filled: {}, added: [], dropped: [], filling: false, keepSentence: true, level: sentenceLevel(app.prefs.sentenceLevel), levelFilter: "", cut },
+      });
+    });
+  }
+
+  /* ---------------------------------------------------------------- text correction: 1 request */
+  function fixText(raw: string) {
+    // a long text is cut at a word; the user is told, or the end would seem to vanish from the correction
+    const cut = raw.length > HARVEST_MAX_CHARS;
+    const text = cut ? raw.slice(0, HARVEST_MAX_CHARS).replace(/\s+\S*$/, "") : raw;
+    if (cut) toast(t("hv.cut"), "warn", { ms: 9000 });
+    push({ role: "user", text, side: true });
+    status = t("fx.checking");
+    return guarded(async () => {
+      const res = await withFallback("chat", (p, model) => askJson(p, { user: fixPrompt(text, replyLang), model, temperature: 0.1, maxTokens: 3000 }));
+      push({ role: "assistant", text: "", side: true, fix: readFix(res, text) });
+    });
+  }
+
+  /* ---------------------------------------------------------------- role play: 1 request per turn */
+  function rpSetup() {
+    push({ role: "assistant", text: "", side: true, rpSetup: { scenario: "bakery", level: sentenceLevel(app.prefs.sentenceLevel), words: roleplayWords(app.words).map((w) => w.id) } });
+    scrollDown();
+  }
+  const rpTargets = (ids: string[]) => ids.map((id) => app.words.find((w) => w.id === id)).filter((w): w is Word => !!w);
+  function rpStart(id: number) {
+    const s = byId(id)?.rpSetup;
+    if (!s || busy) return;
+    rpEnd();
+    s.started = true;
+    chat.rp = { run: Date.now(), scenario: s.scenario, level: s.level, words: [...s.words] };
+    rpAsk(null);
+  }
+  function rpTurn(text: string) {
+    if (!chat.rp) return;
+    push({ role: "user", text, rp: chat.rp.run });
+    return rpAsk(text);
+  }
+  const sameText = (a: string, b: string) => a.replace(/[\s.!?]+$/, "").trim() === b.replace(/[\s.!?]+$/, "").trim();
+  function rpAsk(text: string | null) {
+    const rp = chat.rp;
+    if (!rp) return;
+    const system = roleplaySystem(rp.scenario, rp.level, rpTargets(rp.words), replyLang);
+    // only the last turns go back, starting with the model's line after the opening request
+    let turns = chat.msgs.filter((m) => m.rp === rp.run && !m.error).map((m) => ({ role: m.role, text: m.text }));
+    if (text != null) turns = turns.slice(0, -1);
+    turns = turns.slice(-RP_HISTORY);
+    while (turns.length && turns[0].role === "user") turns.shift();
+    const history = turns.length ? alternate([{ role: "user" as const, text: ROLEPLAY_OPEN }, ...turns]) : [];
+    const mine = text != null ? [...chat.msgs].reverse().find((m) => m.rp === rp.run && m.role === "user") : undefined;
+    return guarded(async () => {
+      const raw = await withFallback("chat", (p, model) => askText(p, { system, user: text ?? ROLEPLAY_OPEN, history, model, temperature: 0.8, maxTokens: 1200 }));
+      if (chat.rp?.run !== rp.run) return;
+      const r = readRoleplay(raw);
+      if (mine && r.fix && !sameText(r.fix.corrected, mine.text)) mine.correction = r.fix;
+      push({ role: "assistant", text: r.text || "…", tr: r.tr, rp: rp.run });
+    });
+  }
+  /** ends the scene; a short summary is made here, without a request */
+  function rpEnd() {
+    const rp = chat.rp;
+    if (!rp) return;
+    chat.rp = null;
+    const mine = chat.msgs.filter((m) => m.rp === rp.run && !m.error);
+    const users = mine.filter((m) => m.role === "user");
+    if (!users.length) return;
+    const all = normalize(mine.map((m) => m.text).join(" "));
+    const seen = (w: Word) => {
+      const n = normalize(w.word);
+      return all.includes(n.length > 5 ? n.slice(0, n.length - 2) : n);
+    };
+    const targets = rpTargets(rp.words);
+    push({
+      role: "assistant", text: "", side: true,
+      rpSummary: {
+        scenario: rp.scenario, level: rp.level, turns: users.length,
+        fixes: users.filter((m) => m.correction).map((m) => ({ said: m.text, corrected: m.correction!.corrected, why: m.correction!.why })),
+        used: targets.filter(seen).map(fullWord),
+        unused: targets.filter((w) => !seen(w)).map(fullWord),
+      },
+    });
+    scrollDown();
+  }
+
+  /* ---------------------------------------------------------------- ask about a word */
+  const aboutWord = $derived(app.assistantWord ? (app.words.find((w) => w.id === app.assistantWord) ?? null) : null);
+  function askWord(kind: WordAsk) {
+    const w = aboutWord;
+    if (!w) return;
+    send(wordAskMessage(kind, w, "", replyLang), `${fullWord(w)} · ${t(`wa.${kind}`)}`);
+  }
+  $effect(() => {
+    if (app.assistantWord) tick().then(() => inputEl?.focus());
+  });
+
+  /** adds one offered word; the toast (with Undo) is the caller's */
+  async function addOne(m: Msg, a: AddWordAction) {
     try {
       const w = await addWord(a);
       m.added = [...(m.added ?? []), a.word];
-      toast(t("as.added", { w: fullWord(w) }));
+      return w;
     } catch (e) {
       toastError(e);
+      return null;
     }
   }
+  const undoAdds = (m: Msg, names: string[]) => () => (m.added = (m.added ?? []).filter((x) => !names.includes(x)));
+  async function addAction(m: Msg, a: AddWordAction) {
+    const w = await addOne(m, a);
+    if (w) addedToast([w], undoAdds(m, [a.word]));
+  }
   async function addAll(m: Msg) {
-    for (const a of m.actions?.adds ?? []) if (!m.added?.includes(a.word)) await addAction(m, a);
+    const done: Word[] = [];
+    const names: string[] = [];
+    for (const a of m.actions?.adds ?? []) {
+      if (m.added?.includes(a.word)) continue;
+      const w = await addOne(m, a);
+      if (w) { done.push(w); names.push(a.word); }
+    }
+    addedToast(done, undoAdds(m, names));
   }
   async function applyEdits(m: Msg, edits: EditAction[]) {
     try {
@@ -170,6 +354,16 @@
       if (o.mode) sessionStorage.setItem("ws-practice-mode", o.mode);
     } else if (o.target === "review") {
       app.practiceFocus = null;
+      // a review of given words: those that are due; when none is, they are practised instead
+      const due = o.ids ? app.due.filter((w) => o.ids!.includes(w.id)).map((w) => w.id) : [];
+      app.reviewFocus = due.length ? due : null;
+      if (o.ids?.length && !due.length) {
+        app.practiceFocus = o.ids;
+        m.opened = true;
+        go("practice");
+        app.navKey++;
+        return;
+      }
     } else if (o.target === "words") {
       app.wordsFilter = o.filter ?? null;
     }
@@ -195,6 +389,24 @@
   }
 
   function key(e: KeyboardEvent) {
+    if (cmds.length) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        cmdIdx = (cmdIdx + (e.key === "ArrowDown" ? 1 : cmds.length - 1)) % cmds.length;
+        return;
+      }
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+        e.preventDefault();
+        pickCmd(cmds[Math.min(cmdIdx, cmds.length - 1)]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        cmdClosed = true;
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       send();
@@ -202,6 +414,11 @@
       e.stopPropagation();
       pending = null;
     }
+  }
+  function typed() {
+    cmdIdx = 0;
+    cmdClosed = false;
+    autosize();
   }
   function autosize() {
     if (!inputEl) return;
@@ -221,7 +438,7 @@
     </div>
     <div class="lang"><Select size="sm" bind:value={replyLang} title={t("as.replyLang")} minWidth={160}
       options={LANGS.map((l) => ({ value: l.id as string, label: l.flag, hint: l.name }))} /></div>
-    <button class="icon-btn" data-tip={t("as.clear")} onclick={() => (chat.msgs = [])} disabled={!chat.msgs.length}><Trash2 /></button>
+    <button class="icon-btn" data-tip={t("as.clear")} onclick={() => { chat.msgs = []; chat.rp = null; }} disabled={busy || !chat.msgs.length}><Trash2 /></button>
     <button class="icon-btn" aria-label={t("common.close")} onclick={() => (app.assistantOpen = false)}><X /></button>
   </div>
 
@@ -231,14 +448,45 @@
         <div class="welcome anim-up">
           <div class="big"><Sparkles /></div>
           <p>{t("as.welcome")}</p>
+          <p class="slash-hint">{slashHint[0]}<kbd>/</kbd>{slashHint.slice(1).join("/")}</p>
         </div>
       {/if}
       {#each chat.msgs as m (m.id)}
-        <div class="msg {m.role}" class:error={m.error} in:fly={{ y: 8, duration: 180 }}>
-          {#if m.text}<div class="bubble selectable">{m.text}</div>{/if}
+        <div class="msg {m.role}" class:error={m.error} class:wide={!!(m.harvest || m.fix || m.rpSetup || m.rpSummary)} in:fly={{ y: 8, duration: 180 }}>
+          {#if m.text}<div class="bubble selectable" class:long={m.side && m.role === "user"} lang={m.rp != null || m.side ? "de" : undefined}>{m.shown ?? m.text}</div>{/if}
+          {#if m.correction}
+            <div class="corr"><Wand2 /><span class="c" lang="de">{m.correction.corrected}</span>{#if m.correction.why}<span class="why">{m.correction.why}</span>{/if}</div>
+          {/if}
+          {#if m.rp != null && m.role === "assistant" && m.showTr && m.tr}<div class="trtext">{m.tr}</div>{/if}
           {#if m.role === "assistant" && !m.error && m.text}
-            <div class="tools">
+            <div class="tools" class:keep={m.rp != null}>
+              {#if m.rp != null}
+                <button class="icon-btn" data-tip={t("common.speak")} aria-label={t("common.speak")} onclick={() => speak(m.text)}><Volume2 /></button>
+                {#if m.tr}<button class="icon-btn" class:on={m.showTr} data-tip={m.showTr ? t("rp.hideTr") : t("rp.showTr")} aria-label={t("rp.showTr")} onclick={() => (m.showTr = !m.showTr)}><Languages /></button>{/if}
+              {/if}
               <button class="icon-btn" data-tip={t("as.copy")} onclick={() => copy(m)}>{#if copied === m.id}<Check />{:else}<Copy />{/if}</button>
+            </div>
+          {/if}
+          {#if m.harvest}<HarvestCard id={m.id} />{/if}
+          {#if m.fix}<FixCard fix={m.fix} />{/if}
+          {#if m.rpSetup}<RolePlaySetup id={m.id} onstart={rpStart} disabled={busy} />{/if}
+          {#if m.rpSummary}
+            {@const S = m.rpSummary}
+            <div class="card sum anim-pop">
+              <div class="ch"><Flag />{t("rp.sumTitle")}<span class="muted">· {t(`rp.s.${S.scenario}`)} · {S.level}</span></div>
+              <div class="sline">{t("rp.sumTurns", { n: S.turns })} · {t("rp.sumFixes", { n: S.fixes.length })}</div>
+              {#if S.fixes.length}
+                <div class="edits">
+                  {#each S.fixes as f, i (i)}
+                    <div class="ed" lang="de"><s>{f.said}</s><span class="to">{f.corrected}</span>{#if f.why}<span class="why" lang="">{f.why}</span>{/if}</div>
+                  {/each}
+                </div>
+              {:else}
+                <div class="sline ok-t">{t("rp.sumClean")}</div>
+              {/if}
+              {#if S.used.length}<div class="sline"><span class="muted">{t("rp.sumUsed")}</span> <span lang="de">{S.used.join(", ")}</span></div>{/if}
+              {#if S.unused.length}<div class="sline"><span class="muted">{t("rp.sumUnused")}</span> <span lang="de">{S.unused.join(", ")}</span></div>{/if}
+              <button class="btn btn-sm acts" onclick={rpSetup} disabled={busy}><Drama />{t("rp.again")}</button>
             </div>
           {/if}
           {#if m.actions}
@@ -299,7 +547,7 @@
         </div>
       {/each}
       {#if busy}
-        <div class="msg assistant"><div class="bubble typing">{#if status}<SearchIcon />{status}{:else}<LoaderCircle class="spin" />{t("as.thinking")}{/if}</div></div>
+        <div class="msg assistant"><div class="bubble typing">{#if status === t("as.looking")}<SearchIcon />{status}{:else}<LoaderCircle class="spin" />{status || t("as.thinking")}{/if}</div></div>
       {/if}
     </div>
 
@@ -331,6 +579,34 @@
       </div>
     </div>
     <div class="composer">
+      {#if cmds.length}
+        <div class="cmd-menu" role="listbox" aria-label={t("as.commands")}>
+          {#each cmds as id, i (id)}
+            {@const Icon = QUICK_ICON[id]}
+            <button class="mi" class:act={i === cmdIdx} role="option" aria-selected={i === cmdIdx} onmousedown={(e) => e.preventDefault()} onmouseenter={() => (cmdIdx = i)} onclick={() => pickCmd(id)}>
+              <Icon /><span class="nm">/{cmdName(id)}</span><span class="ds">{t(`chat.task.${id}`)}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if chat.rp}
+        {@const R = chat.rp}
+        <div class="mbar rpbar">
+          <Drama /><span class="grow">{t("rp.on", { s: t(`rp.s.${R.scenario}`), l: R.level })}</span>
+          <button class="btn btn-sm" onclick={rpEnd} disabled={busy}><Flag />{t("rp.end")}</button>
+        </div>
+      {:else if aboutWord}
+        {@const W = aboutWord}
+        <div class="mbar about">
+          <div class="row">
+            <BotMessageSquare /><span class="grow">{t("wa.about")} <strong lang="de">{fullWord(W)}</strong></span>
+            <button class="icon-btn" aria-label={t("common.close")} onclick={() => (app.assistantWord = null)}><X /></button>
+          </div>
+          <div class="asks">
+            {#each WORD_ASKS as k (k)}<button class="chip" onclick={() => askWord(k)} disabled={busy}>{t(`wa.${k}`)}</button>{/each}
+          </div>
+        </div>
+      {/if}
       {#if pending}
         <div class="pend">
           <span>{t(`chat.task.${pending}.q`)}</span>
@@ -338,7 +614,7 @@
         </div>
       {/if}
       <div class="box">
-        <textarea bind:this={inputEl} bind:value={input} rows="1" placeholder={t("as.ph")} onkeydown={key} oninput={autosize}></textarea>
+        <textarea bind:this={inputEl} bind:value={input} rows="1" placeholder={pending === "text" ? t("hv.ph") : chat.rp ? t("rp.ph") : t("as.ph")} onkeydown={key} oninput={typed}></textarea>
         <button class="btn btn-primary btn-icon" onclick={() => send()} disabled={busy || !input.trim()} aria-label={t("as.send")}><Send /></button>
       </div>
     </div>
@@ -348,6 +624,10 @@
 <style>
   .panel { width: 380px; flex-shrink: 0; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--bg-sidebar); min-height: 0; }
   .panel > :global(.gate) { margin: 14px; }
+  /* a narrow window has no room for the page and the panel side by side: the panel floats over the page */
+  @media (max-width: 1239px) {
+    .panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 60; box-shadow: -14px 0 36px rgba(0, 0, 0, 0.38); }
+  }
   .head { display: flex; align-items: center; gap: 4px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--border); }
   .ttl { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
   .ttl strong { display: block; font-size: 13px; }
@@ -356,6 +636,41 @@
   .ava :global(svg) { width: 16px; height: 16px; }
   .lang { width: 64px; flex-shrink: 0; }
   .list { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .slash-hint { margin-top: 8px; font-size: 11.5px; color: var(--text-muted); }
+  .slash-hint :global(kbd) { font: inherit; font-weight: 700; padding: 0 5px; border-radius: 4px; background: var(--bg-hover); color: var(--text-secondary); }
+  .msg.wide { max-width: 100%; width: 100%; }
+  .bubble.long { max-height: 180px; overflow-y: auto; font-size: 12.3px; }
+  .corr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; max-width: 100%; font-size: 12px; padding: 5px 9px; border-radius: 8px; background: color-mix(in srgb, var(--sage) 12%, transparent); }
+  .corr :global(svg) { width: 12px; height: 12px; color: var(--sage); align-self: center; }
+  .corr .c { color: var(--sage); font-weight: 600; }
+  .corr .why { flex-basis: 100%; color: var(--text-secondary); font-size: 11.5px; }
+  .trtext { font-size: 12px; color: var(--text-secondary); padding: 0 4px; font-style: italic; }
+  .tools.keep { opacity: 0.75; display: flex; gap: 2px; }
+  .tools .icon-btn.on { color: var(--accent-text); }
+  .sum { padding: 12px; display: flex; flex-direction: column; gap: 7px; }
+  .sum .muted, .sline .muted { color: var(--text-muted); font-weight: 500; }
+  .sline { font-size: 12.3px; color: var(--text-secondary); }
+  .ok-t { color: var(--sage); }
+  .ed .why { font-size: 11.5px; color: var(--text-muted); flex-basis: 100%; }
+  .sum .ed { flex-direction: row; flex-wrap: wrap; gap: 2px 8px; }
+  .sum .ed s { color: var(--text-muted); }
+  .sum .ed .to { color: var(--sage); font-weight: 600; }
+  .sum .acts { align-self: flex-start; }
+  .cmd-menu {
+    display: flex; flex-direction: column; gap: 1px; padding: 4px; margin-bottom: 6px; max-height: 260px; overflow-y: auto;
+    background: var(--bg-elevated); border-radius: 8px; box-shadow: var(--shadow-lg); animation: popIn 0.12s ease;
+  }
+  .cmd-menu .mi.act { background: var(--bg-hover); }
+  .cmd-menu .nm { font-weight: 600; min-width: 92px; }
+  .cmd-menu .ds { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  .mbar { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; padding: 7px 9px; border-radius: 8px; background: var(--bg-elevated); border: 1px solid var(--border); font-size: 12px; }
+  .mbar.rpbar { flex-direction: row; align-items: center; gap: 8px; }
+  .mbar > :global(svg), .mbar .row > :global(svg) { width: 14px; height: 14px; color: var(--violet); flex-shrink: 0; }
+  .mbar .row { gap: 7px; }
+  .mbar .icon-btn { width: 20px; height: 20px; }
+  .mbar .btn-sm { height: 24px; font-size: 11.5px; }
+  .asks { display: flex; flex-wrap: wrap; gap: 4px; }
+  .asks .chip { height: 22px; font-size: 11px; }
   .welcome { margin: auto 0; text-align: center; color: var(--text-secondary); font-size: 12.5px; line-height: 1.6; padding: 0 12px; }
   .big { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 14px; display: grid; place-items: center; background: var(--violet-soft); color: var(--violet); }
   .big :global(svg) { width: 22px; height: 22px; }

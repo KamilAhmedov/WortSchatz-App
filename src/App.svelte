@@ -43,6 +43,11 @@
 
   const modalOpen = $derived(app.editor.open || app.importOpen || app.exportReq.open || app.paletteOpen || !!app.confirmReq || app.welcomeOpen);
 
+  // the word the assistant was opened for belongs to that opening: closing the panel forgets it
+  $effect(() => {
+    if (!app.assistantOpen) app.assistantWord = null;
+  });
+
   function keys(e: KeyboardEvent) {
     // no reload, print, save-page or view-source in a desktop app (Ctrl+P is the palette below)
     if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && ["r", "p", "s", "u", "g"].includes(e.key.toLowerCase()))) e.preventDefault();
@@ -95,7 +100,7 @@
 
 <style>
   .app-shell { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-  .body { flex: 1; display: flex; min-height: 0; }
+  .body { flex: 1; display: flex; min-height: 0; position: relative; }
   .main { flex: 1; min-width: 0; min-height: 0; position: relative; background: var(--bg-surface); }
   .loading { max-width: 900px; margin: 40px auto; display: flex; flex-direction: column; gap: 16px; padding: 0 28px; }
 </style>

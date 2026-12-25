@@ -52,21 +52,58 @@ pub fn ensure_data_dir() -> Result<PathBuf, String> {
 
 /* ------------------------------------------------------------------ preferences */
 
-/// The preferences file as JSON (an empty object when missing or broken).
-pub fn read_prefs() -> serde_json::Value {
-    std::fs::read_to_string(prefs_file())
-        .ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}))
+/// Reads a file that another program (a virus scanner, a sync tool) may be holding for a moment.
+/// None = there is no such file; an error = it is there but cannot be read.
+pub fn read_file(path: &std::path::Path) -> Result<Option<Vec<u8>>, String> {
+    let mut last = String::new();
+    for _ in 0..5 {
+        match std::fs::read(path) {
+            Ok(b) => return Ok(Some(b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => last = e.to_string(),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(60));
+    }
+    Err(last)
 }
 
-/// Writes the preferences through a temporary file, so a crash never leaves half a file.
+/// Writes a file through a temporary one that is on the disk before it takes the real name:
+/// neither a crash nor a power cut leaves half a file or an empty one.
+pub fn write_file(path: &std::path::Path, tmp_ext: &str, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = path.with_extension(tmp_ext);
+    let mut f = std::fs::File::create(&tmp)?;
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(&tmp, path)
+}
+
+/// The preferences for changing them: an error when the file is there but cannot be read,
+/// so a save never replaces all settings with the one that was just changed. A broken file
+/// (not JSON) is first kept as ayarlar-bozuk.json.
+pub fn read_prefs_strict() -> Result<serde_json::Value, String> {
+    let Some(bytes) = read_file(&prefs_file()).map_err(|e| format!("Ayarlar okunamadı: {e}"))? else { return Ok(serde_json::json!({})) };
+    match serde_json::from_slice::<serde_json::Value>(&bytes) {
+        Ok(v) if v.is_object() => Ok(v),
+        _ => {
+            let keep = data_dir().join("ayarlar-bozuk.json");
+            if bytes.iter().any(|b| !b.is_ascii_whitespace() && *b != 0) && !keep.exists() {
+                let _ = std::fs::write(keep, &bytes);
+            }
+            Ok(serde_json::json!({}))
+        }
+    }
+}
+
+/// The preferences file as JSON (an empty object when missing, broken or unreadable).
+pub fn read_prefs() -> serde_json::Value {
+    read_prefs_strict().unwrap_or_else(|_| serde_json::json!({}))
+}
+
+/// Writes the preferences (see write_file).
 pub fn write_prefs(v: &serde_json::Value) -> Result<(), String> {
     ensure_data_dir()?;
-    let path = prefs_file();
-    let tmp = path.with_extension("json.yeni");
     let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, text).map_err(|e| format!("Ayarlar yazılamadı: {e}"))?;
-    std::fs::rename(&tmp, &path).map_err(|e| format!("Ayarlar yazılamadı: {e}"))
+    write_file(&prefs_file(), "json.yeni", text.as_bytes()).map_err(|e| format!("Ayarlar yazılamadı: {e}"))
 }

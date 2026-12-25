@@ -54,6 +54,12 @@
   }
 
   function pick(m: Mode) {
+    // also when another page asks for a mode: with too few words there would be an empty game
+    const why = blocked(MODES.find((x) => x.id === m)!);
+    if (why) {
+      toast(why, "info");
+      return;
+    }
     mode = m;
     if (m === "time_attack") start();
     else phase = "setup";
@@ -65,7 +71,9 @@
       const f = app.words.filter((w) => s.has(w.id));
       if (f.length) return shuffle(f);
     }
-    const all = [...app.words];
+    // an imported word without a meaning would be a question without a question
+    const known = app.words.filter((w) => w.translation.trim());
+    const all = known.length >= 5 ? known : [...app.words];
     switch (strategy) {
       case "mistakes": {
         const p = all.filter((w) => w.mistakes > 0).sort((a, b) => b.mistakes - a.mistakes);
@@ -114,6 +122,7 @@
   }
 
   async function end() {
+    if (phase !== "play") return; // left just as the last answer was finishing
     phase = "end";
     app.practiceFocus = null;
     if (mode === "ai_practice" && !session.correct && !session.wrong) return;

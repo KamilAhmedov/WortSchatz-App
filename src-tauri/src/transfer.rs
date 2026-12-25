@@ -195,15 +195,22 @@ pub fn rows_from_table(table: &[Vec<String>]) -> Result<(Vec<String>, Vec<Import
         .find(|(_, r)| r.iter().any(|c| header_field(c) == Some("word")))
         .ok_or("NO_HEADER")?;
     let map: Vec<Option<&'static str>> = header.iter().map(|h| header_field(h)).collect();
-    let mut cols: Vec<String> = map.iter().flatten().map(|s| s.to_string()).collect();
-    cols.dedup();
+    let mut cols: Vec<String> = Vec::new();
+    for c in map.iter().flatten() {
+        if !cols.iter().any(|x| x == c) {
+            cols.push(c.to_string());
+        }
+    }
     let mut rows = Vec::new();
     let mut empty = 0;
     for r in table.iter().skip(hi + 1) {
         let mut f: HashMap<&str, String> = HashMap::new();
         for (i, field) in map.iter().enumerate() {
             if let (Some(field), Some(v)) = (field, r.get(i)) {
-                f.insert(field, v.clone());
+                // two columns for one field ("Meaning" and "Bedeutung"): the first filled one counts
+                if f.get(field).is_none_or(|old| cell_text(old).is_empty()) {
+                    f.insert(field, v.clone());
+                }
             }
         }
         let get = |k: &str| f.get(k).map(|s| cell_text(s)).unwrap_or_default();
@@ -282,12 +289,66 @@ fn read_excel(path: &Path) -> Result<Vec<Vec<String>>, String> {
     Err("NO_HEADER".into())
 }
 
+/// Text in Windows' own (non-Unicode) code page, as Excel's plain "CSV" format writes it.
+#[cfg(windows)]
+fn decode_ansi(bytes: &[u8]) -> String {
+    use windows::Win32::Globalization::{GetACP, MultiByteToWideChar, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
+    unsafe {
+        // a Windows set to UTF-8 has no code page of its own: Western European then
+        let page = match GetACP() {
+            65001 => 1252,
+            p => p,
+        };
+        // A file saved on a Turkish Windows and read on a Western one: the two pages differ only
+        // in these six bytes, ğ ı ş there and ð ý þ here, letters no German or Turkish word has.
+        let page = if page == 1252 && bytes.iter().any(|b| matches!(b, 0xD0 | 0xDD | 0xDE | 0xF0 | 0xFD | 0xFE)) { 1254 } else { page };
+        let n = MultiByteToWideChar(page, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, None);
+        if n > 0 {
+            let mut wide = vec![0u16; n as usize];
+            MultiByteToWideChar(page, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, Some(&mut wide));
+            return String::from_utf16_lossy(&wide);
+        }
+    }
+    String::from_utf8_lossy(bytes).to_string()
+}
+
+#[cfg(not(windows))]
+fn decode_ansi(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| *b as char).collect()
+}
+
+/// The text of a file: UTF-8, UTF-16 (Excel's "Unicode text") or the Windows code page.
+/// Reading the last as UTF-8 would turn every ä, ö, ü, ß, ş, ğ into "�" without a word.
+fn decode_text(bytes: &[u8]) -> String {
+    let utf16 = |b: &[u8], f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b.chunks_exact(2).map(|c| f([c[0], c[1]])).collect::<Vec<u16>>());
+    if let Some(rest) = bytes.strip_prefix(b"\xEF\xBB\xBF") {
+        return String::from_utf8_lossy(rest).to_string();
+    }
+    if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
+        return utf16(rest, u16::from_le_bytes);
+    }
+    if let Some(rest) = bytes.strip_prefix(b"\xFE\xFF") {
+        return utf16(rest, u16::from_be_bytes);
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(t) => t.to_string(),
+        Err(_) => decode_ansi(bytes),
+    }
+}
+
 fn read_csv(path: &Path) -> Result<Vec<Vec<String>>, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("Dosya okunamadı: {e}"))?;
-    let text = String::from_utf8_lossy(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes)).to_string();
-    // Excel in Turkish/German saves CSV with ';'
+    let text = decode_text(&bytes);
+    // Excel in Turkish/German saves CSV with ';', "Unicode text" with tabs
     let first = text.lines().next().unwrap_or("");
-    let delim = if first.matches(';').count() > first.matches(',').count() { b';' } else { b',' };
+    let count = |c: char| first.matches(c).count();
+    let delim = if count('\t') > count(';').max(count(',')) {
+        b'\t'
+    } else if count(';') > count(',') {
+        b';'
+    } else {
+        b','
+    };
     let mut rd = csv::ReaderBuilder::new().has_headers(false).flexible(true).delimiter(delim).from_reader(text.as_bytes());
     let mut table = Vec::new();
     for rec in rd.records() {
@@ -668,6 +729,45 @@ pub fn export_csv(path: &Path, words: &[Word]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_files_in_other_encodings_keep_their_letters() {
+        let dir = std::env::temp_dir().join(format!("ws-enc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = "word;translation\r\nTür;kapı\r\ngrüßen;selamlamak\r\n";
+        // Excel's plain CSV: one byte a letter. ü, ß are the same in 1252 and 1254.
+        let ansi: Vec<u8> = "word;translation\r\nT\u{fc}r;door\r\ngr\u{fc}\u{df}en;greet\r\n".chars().map(|c| c as u32 as u8).collect();
+        let mut utf16 = vec![0xFF, 0xFE];
+        utf16.extend(text.replace(';', "\t").encode_utf16().flat_map(u16::to_le_bytes));
+        let mut bom = b"\xEF\xBB\xBF".to_vec();
+        bom.extend(text.as_bytes());
+        for (name, bytes) in [("ansi.csv", ansi), ("unicode.txt", utf16), ("bom.csv", bom), ("plain.csv", text.as_bytes().to_vec())] {
+            let p = dir.join(name);
+            std::fs::write(&p, bytes).unwrap();
+            let (_, rows, _) = rows_from_table(&read_csv(&p).unwrap()).unwrap();
+            assert_eq!(rows.iter().map(|r| r.word.as_str()).collect::<Vec<_>>(), vec!["Tür", "grüßen"], "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_turkish_csv_keeps_its_letters_on_a_western_windows() {
+        // "Tür;kapı", "Baum;ağaç", "Schule;İş" as a Turkish Windows writes them
+        let text = decode_text(b"T\xFCr;kap\xFD\nBaum;a\xF0a\xE7\nx;\xDD\xFE");
+        if matches!(unsafe { windows::Win32::Globalization::GetACP() }, 1252 | 1254 | 65001) {
+            assert_eq!(text, "Tür;kapı\nBaum;ağaç\nx;İş");
+        }
+    }
+
+    #[test]
+    fn two_columns_for_one_field_are_listed_once_and_the_filled_one_counts() {
+        let row = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let (cols, rows, _) = rows_from_table(&[row(&["word", "meaning", "artikel", "bedeutung"]), row(&["Haus", "ev", "das", ""]), row(&["Tür", "", "die", "kapı"])]).unwrap();
+        assert_eq!(cols, vec!["word", "translation", "article"]);
+        assert_eq!(rows[0].translation, "ev");
+        assert_eq!(rows[1].translation, "kapı");
+    }
 
     fn t(rows: &[&[&str]]) -> Vec<Vec<String>> {
         rows.iter().map(|r| r.iter().map(|s| s.to_string()).collect()).collect()

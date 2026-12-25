@@ -33,8 +33,9 @@
 
   onMount(() => {
     api.storiesList().then((s) => {
-      stories = s;
-      current = s[0] ?? null;
+      // a record that cannot be read is left out instead of breaking the page
+      stories = s.filter((x) => typeof x.data?.story === "string" && typeof x.data.translation === "string" && Array.isArray(x.data.targetWords));
+      current = stories[0] ?? null;
     }).catch(() => {});
     return () => stop();
   });
@@ -222,12 +223,12 @@
             <div class="bottom">
               <div class="card card-pad">
                 <div class="card-title" style="margin-bottom:8px">{t("st.used")}</div>
-                <div class="chips">{#each current.data.targetWords as w (w)}<span class="badge">{w.split(" — ")[0]}</span>{/each}</div>
+                <div class="chips">{#each current.data.targetWords as w, k (k)}<span class="badge">{w.split(" — ")[0]}</span>{/each}</div>
               </div>
               {#if current.data.glossary?.length}
                 <div class="card card-pad">
                   <div class="card-title" style="margin-bottom:8px">{t("st.glossaryTitle")}</div>
-                  <dl>{#each current.data.glossary as g (g.word)}<dt>{g.word}</dt><dd>{g.meaning}</dd>{/each}</dl>
+                  <dl>{#each current.data.glossary as g, k (k)}<dt>{g.word}</dt><dd>{g.meaning}</dd>{/each}</dl>
                 </div>
               {/if}
             </div>

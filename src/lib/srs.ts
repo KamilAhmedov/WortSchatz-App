@@ -91,7 +91,8 @@ export function previewIntervals(s: SrsState, cfg: SrsConfig = DEFAULT_SRS): Rec
 }
 
 export const isLearned = (w: { interval: number }) => (w.interval || 0) >= 10;
-export const isNew = (w: { repetition: number }) => !w.repetition;
+/** Never answered yet. A word whose interval was set by hand to a learned one is learned, not both. */
+export const isNew = (w: { repetition: number; interval?: number }) => !w.repetition && (w.interval || 0) < 10;
 /** End of the local calendar day of `now`. */
 export function endOfDay(now = Date.now()) {
   const d = new Date(now);

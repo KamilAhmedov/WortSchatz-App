@@ -12,6 +12,10 @@ export interface Session {
   record: boolean;
 }
 
+const meaning = (w: Word) => w.translation.trim().toLowerCase();
+/** Two words with the same meaning text ("Haus" and "Heim", both "ev"): either one is a right answer. */
+export const sameMeaning = (a: Word, b: Word) => a.id === b.id || (!!meaning(a) && meaning(a) === meaning(b));
+
 /** German letters for people without a German keyboard: "ae" counts as "ä". */
 export function foldGerman(s: string) {
   return s

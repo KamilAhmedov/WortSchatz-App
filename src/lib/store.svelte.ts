@@ -6,7 +6,7 @@
 import { api, inTauri, win } from "./api";
 import { i18n, t, detectLang, type Lang } from "./i18n/index.svelte";
 import { isDue, isLearned, isNew } from "./srs";
-import { localDay, streak, todayStat } from "./util";
+import { fullWord, localDay, streak, todayStat } from "./util";
 import type { AppInfo, DailyStat, Highscore, KeyState, Prefs, Word, WordInput } from "./types";
 
 export type Route = "today" | "review" | "words" | "practice" | "story" | "stats" | "settings";
@@ -65,6 +65,8 @@ class AppState {
   route = $state<Route>("today");
   settingsTab = $state<SettingsTab>("general");
   assistantOpen = $state(false);
+  /** a word the assistant was opened for ("Ask the assistant"): its id, shown as a chip with ready questions */
+  assistantWord = $state<string | null>(null);
   paletteOpen = $state(false);
   editor = $state<{ open: boolean; word: Word | null; draft: WordInput | null }>({ open: false, word: null, draft: null });
   importOpen = $state(false);
@@ -74,6 +76,8 @@ class AppState {
   toasts = $state<Toast[]>([]);
   /** Words a screen asks the review / practice screens to focus on. */
   practiceFocus = $state.raw<string[] | null>(null);
+  /** the next review session has only these words (then forgotten) */
+  reviewFocus: string[] | null = null;
   wordsFocus = $state<string | null>(null);
   /** bumped to rebuild the current page, e.g. when the assistant opens Words with new filters */
   navKey = $state(0);
@@ -186,6 +190,14 @@ export async function reloadKeys() {
 export async function reloadInfo() {
   app.info = await api.appInfo();
 }
+/** After a restore: the settings came back with the backup. */
+export async function reloadPrefs() {
+  const prefs = await api.prefsRead();
+  app.prefs = prefs;
+  i18n.lang = (prefs.lang as Lang) || detectLang();
+  applyAppearance();
+}
+
 export async function reloadAll() {
   await Promise.all([reloadWords(), reloadStats(), reloadInfo()]);
 }
@@ -218,6 +230,35 @@ export async function deleteWords(ids: string[]) {
   // the database knows which of them counted as added today (imports never did)
   await reloadStats().catch(() => {});
   return n;
+}
+/**
+ * Words just added from the assistant: one toast for all of them, with "Undo" that deletes them again
+ * (a wrong click on "Add all" costs nothing). onUndo lets the card show its buttons again.
+ */
+export function addedToast(words: Word[], onUndo?: () => void) {
+  if (!words.length) return;
+  const ids = words.map((w) => w.id);
+  let used = false;
+  const text = words.length === 1 ? t("as.added", { w: fullWord(words[0]) }) : t("as.addedN", { n: words.length });
+  toast(text, "ok", {
+    ms: 8000,
+    action: {
+      label: t("common.undo"),
+      run: async () => {
+        if (used) return;
+        used = true;
+        const still = ids.filter((id) => app.words.some((w) => w.id === id));
+        try {
+          if (still.length) await deleteWords(still);
+          onUndo?.();
+          toast(t("as.undone", { n: still.length }));
+        } catch (e) {
+          used = false; // the button can be pressed again
+          toastError(e);
+        }
+      },
+    },
+  });
 }
 /** Takes a review back: the word as it was, and one answer fewer on the day it was given. */
 export async function undoReview(before: Word, day: string) {
@@ -279,6 +320,11 @@ export function openSettings(tab: SettingsTab = "general") {
 export function openEditor(word: Word | null = null, draft: WordInput | null = null) {
   app.editor = { open: true, word, draft };
 }
+/** Opens the assistant about one word, with ready questions for it. */
+export function askAssistant(w: Word) {
+  app.assistantWord = w.id;
+  app.assistantOpen = true;
+}
 export function closeEditor() {
   app.editor = { open: false, word: null, draft: null };
 }
@@ -334,6 +380,8 @@ export async function boot() {
   app.ready = true;
 
   if (!prefs.welcomeDone) app.welcomeOpen = true;
+  // a damaged database: say so (backups stop and nothing old is removed until it is fixed)
+  api.dataHealth().then((p) => p && toast(t("se.d.healthBad"), "bad", { ms: 12000 })).catch(() => {});
   // the clock that decides what is "due" ticks once a minute
   setInterval(() => (app.now = Date.now()), 60_000);
   startNetWatch();

@@ -1,12 +1,12 @@
 <script lang="ts">
   /* Translate sentences built from your own words; sentences arrive in chunks of five. */
   import { Lightbulb, Eye, Sparkles, ArrowRight, LoaderCircle, CircleCheck, CircleX, CircleAlert, RefreshCw, GitCompare, Volume2, Flag } from "@lucide/svelte";
-  import { onDestroy, onMount, tick } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import AiGate from "../../components/AiGate.svelte";
   import { app } from "../../lib/store.svelte";
   import { t, i18n } from "../../lib/i18n/index.svelte";
   import { aiErrorText, askJson, withFallback } from "../../lib/ai";
-  import { autoHints, evalPrompt, meaningLang, practicePrompt, PRACTICE_SYSTEM, readPractice, wordDiff, type DiffPart, type PracticeItem } from "../../lib/prompts";
+  import { autoHints, evalPrompt, meaningLang, pairPractice, practicePrompt, PRACTICE_SYSTEM, readPractice, wordDiff, type DiffPart, type PracticeItem } from "../../lib/prompts";
   import { speak } from "../../lib/speech";
   import type { Word } from "../../lib/types";
 
@@ -21,7 +21,7 @@
   let answer = $state("");
   let hintN = $state(0);
   let evaluating = $state(false);
-  let fb = $state<null | { status: "correct" | "partial" | "wrong"; message: string; correctVersion: string }>(null);
+  let fb = $state<null | { status: "correct" | "partial" | "wrong"; failed?: boolean; message: string; correctVersion: string }>(null);
   let diff = $state<DiffPart[] | null>(null);
   let revealed = $state(false);
   let attempt = $state(0);
@@ -29,6 +29,8 @@
   let inputEl: HTMLTextAreaElement | undefined = $state();
 
   const cur = $derived(items[i]);
+  // a word the AI wrote no sentence for is not counted once everything has arrived
+  const totalN = $derived(more ? Math.max(words.length, items.length) : items.length);
   const hints = $derived(cur ? [...cur.hints, ...autoHints(cur.sentenceDe, t)] : []);
 
   async function load() {
@@ -45,7 +47,7 @@
           askJson(p, { system: PRACTICE_SYSTEM, user: practicePrompt(chunks[c], level, lang), model, temperature: 0.5, maxTokens: 3000 }),
         );
         if (!alive) return;
-        const got = readPractice(raw).map((it, k) => ({ ...it, word: chunks[c][Math.min(k, chunks[c].length - 1)] }));
+        const got = pairPractice(readPractice(raw), chunks[c]);
         if (c === 0 && !got.length) {
           error = t("aip.badResult");
           loading = false;
@@ -69,27 +71,35 @@
     more = false;
   }
 
-  onMount(() => {
-    if (app.online && app.hasAiKey) load();
+  // starts as soon as AI can be used: opened offline, it begins when the connection is back
+  let started = false;
+  $effect(() => {
+    if (started || !app.online || !app.hasAiKey) return;
+    started = true;
+    untrack(load);
   });
   onDestroy(() => (alive = false));
 
   async function evaluate() {
-    if (!answer.trim() || !cur || evaluating) return;
+    if (!answer.trim() || !cur || evaluating || fb || revealed) return;
     evaluating = true;
-    fb = null;
+    let graded = false;
     try {
       const r = await withFallback("practice", (p, model) =>
         askJson(p, { system: PRACTICE_SYSTEM, user: evalPrompt(cur, answer, lang), model, temperature: 0.1, maxTokens: 700 }),
       );
+      if (!alive) return;
+      graded = true;
       const status = ["correct", "partial", "wrong"].includes(r?.status) ? r.status : "partial";
       fb = { status, message: typeof r?.message === "string" ? r.message : "", correctVersion: typeof r?.correctVersion === "string" && r.correctVersion ? r.correctVersion : cur.sentenceDe };
     } catch (e) {
-      fb = { status: "partial", message: t("aip.evalFailed", { err: aiErrorText(e) }), correctVersion: cur.sentenceDe };
+      fb = { status: "partial", failed: true, message: t("aip.evalFailed", { err: aiErrorText(e) }), correctVersion: cur.sentenceDe };
     } finally {
       evaluating = false;
     }
-    onanswer(cur.word, fb!.status === "correct");
+    if (!alive) return;
+    // no connection or no quota is not the learner's mistake: such an answer is not counted
+    if (graded) onanswer(cur.word, fb!.status === "correct");
     diff = wordDiff(answer, fb!.correctVersion);
   }
 
@@ -99,7 +109,7 @@
   }
 
   function reveal() {
-    if (!cur) return;
+    if (!cur || evaluating) return;
     revealed = true;
     if (!fb) onanswer(cur.word, false);
   }
@@ -144,8 +154,8 @@
     </div>
   {:else if cur}
     <div class="steps">
-      <div class="bar"><i style="width:{(i / Math.max(words.length, items.length)) * 100}%"></i></div>
-      <span class="muted tabular">{t("aip.sentence", { i: i + 1, n: Math.max(words.length, items.length) })}</span>
+      <div class="bar"><i style="width:{(i / Math.max(1, totalN)) * 100}%"></i></div>
+      <span class="muted tabular">{t("aip.sentence", { i: i + 1, n: totalN })}</span>
     </div>
     {#key i}
       <div class="card sent anim-up">
@@ -161,7 +171,7 @@
     {/key}
 
     <div class="answer">
-      <textarea class="textarea" bind:this={inputEl} bind:value={answer} rows="2" placeholder={t("aip.answerPh")} disabled={done} onkeydown={key} spellcheck="false"></textarea>
+      <textarea class="textarea" bind:this={inputEl} bind:value={answer} rows="2" placeholder={t("aip.answerPh")} disabled={done} readonly={evaluating} onkeydown={key} spellcheck="false"></textarea>
     </div>
 
     {#if hintN > 0}
@@ -174,7 +184,7 @@
       <div class="fb {fb.status} anim-pop">
         {#if fb.status === "correct"}<CircleCheck />{:else if fb.status === "partial"}<CircleAlert />{:else}<CircleX />{/if}
         <div class="grow">
-          <strong>{t(`aip.${fb.status}`)}</strong>
+          {#if !fb.failed}<strong>{t(`aip.${fb.status}`)}</strong>{/if}
           {#if fb.message}<p class="selectable">{fb.message}</p>{/if}
         </div>
       </div>
@@ -202,7 +212,7 @@
         <button class="btn" onclick={() => (hintN = Math.min(hints.length, hintN + 1))} disabled={hintN >= hints.length}>
           <Lightbulb />{hintN ? t("aip.hintN", { i: hintN, n: hints.length }) : t("aip.hint")}
         </button>
-        <button class="btn btn-ghost" onclick={reveal}><Eye />{t("aip.reveal")}</button>
+        <button class="btn btn-ghost" onclick={reveal} disabled={evaluating}><Eye />{t("aip.reveal")}</button>
         <span class="grow"></span>
         <button class="btn" onclick={selfCheck} disabled={!answer.trim()}><GitCompare />{t("aip.selfCheck")}</button>
         <button class="btn btn-primary" onclick={evaluate} disabled={!answer.trim() || evaluating || !app.online}>

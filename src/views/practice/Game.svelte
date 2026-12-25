@@ -7,7 +7,7 @@
   import { shuffle, fullWord } from "../../lib/util";
   import { editDistance } from "../../lib/search";
   import { speak } from "../../lib/speech";
-  import { foldGerman, type Mode } from "./types";
+  import { foldGerman, sameMeaning, type Mode } from "./types";
   import type { Article, Word } from "../../lib/types";
 
   let { mode, words, onanswer, onend }: { mode: Mode; words: Word[]; onanswer: (w: Word, ok: boolean) => void; onend: () => void } = $props();
@@ -94,7 +94,9 @@
     const given = foldGerman(input);
     const full = foldGerman(fullWord(w));
     const bare = foldGerman(w.word);
-    const ok = given === full || given === bare;
+    // another word of the list with exactly this meaning is a right answer too (only the meaning was shown)
+    const other = app.words.some((x) => sameMeaning(x, w) && (given === foldGerman(x.word) || given === foldGerman(fullWord(x))));
+    const ok = given === full || given === bare || other;
     const almost = !ok && bare.length >= 5 && Math.min(editDistance(given, bare, 2), editDistance(given, full, 2)) === 1;
     resolve(ok, fullWord(w), { almost });
   }
@@ -114,6 +116,8 @@
 
   function keys(e: KeyboardEvent) {
     if (app.editor.open || app.paletteOpen) return;
+    // the Enter that checked a typed answer must not also skip the feedback; a held key must not answer twice
+    if (e.defaultPrevented || e.repeat) return;
     if (feedback) {
       if (e.key === "Enter" && mode !== "time_attack") {
         e.preventDefault();
@@ -122,6 +126,8 @@
       }
       return;
     }
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (kind === "article" && ["1", "2", "3"].includes(e.key)) chooseArticle(ARTS[Number(e.key) - 1]);
     else if (kind === "quiz" && ["1", "2", "3", "4"].includes(e.key)) options[Number(e.key) - 1] && chooseOption(options[Number(e.key) - 1]);
   }

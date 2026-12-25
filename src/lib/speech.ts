@@ -11,6 +11,8 @@ const DEFAULT_VOICE = "EXAVITQu4vr4xnSDxMaL";
 const cache = new Map<string, string>(); // text → object URL
 let voiceId: string | null = null;
 let current: HTMLAudioElement | null = null;
+/** counts what was asked to be spoken: a voice that arrives after a newer request (or Stop) stays silent */
+let turn = 0;
 let warnedFallback = false;
 let warnedNoVoice = false;
 
@@ -54,7 +56,16 @@ function elevenError(status: number) {
   return `ElevenLabs ${status}`;
 }
 
-async function eleven(text: string) {
+function halt() {
+  if (current) {
+    current.pause();
+    current = null;
+  }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+/** false = something newer took over while the voice was being fetched */
+async function eleven(text: string, my: number): Promise<boolean> {
   let url = cache.get(text);
   if (!url) {
     const id = await pickVoice();
@@ -75,10 +86,12 @@ async function eleven(text: string) {
     }
     cache.set(text, url);
   }
-  stop();
+  if (my !== turn) return false;
+  halt();
   current = new Audio(url);
   current.playbackRate = Math.min(1.2, Math.max(0.7, Number(app.prefs.speechRate) || 0.9) + 0.1);
   await current.play();
+  return my === turn;
 }
 
 function system(text: string, onEnd?: () => void) {
@@ -93,18 +106,15 @@ function system(text: string, onEnd?: () => void) {
   u.voice = chosen || voices.find((v) => /katja|hedda|female|frau|anna/i.test(v.name)) || voices[0] || null;
   u.lang = "de-DE";
   u.rate = Number(app.prefs.speechRate) || 0.9;
-  if (onEnd) u.onend = onEnd;
+  if (onEnd) u.onend = u.onerror = onEnd;
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
   return true;
 }
 
 export function stop() {
-  if (current) {
-    current.pause();
-    current = null;
-  }
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  turn++;
+  halt();
 }
 
 /**
@@ -114,15 +124,17 @@ export function stop() {
 export async function speak(text: string, opts: { long?: boolean; onEnd?: () => void } = {}) {
   const clean = String(text || "").trim();
   if (!clean) return;
+  const my = ++turn;
   const mode = app.prefs.voice ?? "auto";
   // long texts (stories) use the system voice in auto mode to save ElevenLabs quota
   const wantEleven = mode === "elevenlabs" || (mode === "auto" && !opts.long);
   if (wantEleven && hasElevenKey() && app.online) {
     try {
-      await eleven(clean);
+      if (!(await eleven(clean, my))) return;
       if (opts.onEnd && current) current.addEventListener("ended", opts.onEnd, { once: true });
       return;
     } catch (e) {
+      if (my !== turn) return;
       if (!warnedFallback) {
         warnedFallback = true;
         toast(t("tts.fallback", { e: e instanceof Error ? e.message : String(e) }), "warn");
@@ -132,5 +144,5 @@ export async function speak(text: string, opts: { long?: boolean; onEnd?: () => 
     warnedFallback = true;
     toast(t("tts.offline"), "info");
   }
-  system(clean, opts.onEnd);
+  if (!system(clean, opts.onEnd)) opts.onEnd?.();
 }

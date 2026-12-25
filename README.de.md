@@ -43,7 +43,7 @@ Jeder Modus hat seinen eigenen Rekord.
 
 **Eine Wortliste, die leicht in Ordnung bleibt.** Die Suche findet Wörter auch mit Tippfehlern. Du kannst nach Artikel, Kategorie oder Fortschritt filtern. Mehrere Wörter auf einmal kannst du verschieben, als gelernt markieren oder zurücksetzen. Ein Klick auf ein Wort zeigt seinen ganzen Verlauf.
 
-**Ein Assistent, der deine Wörter kennt.** Lass dir ein Wort erklären, einen Satz korrigieren oder ein Quiz aus den Wörtern bauen, bei denen du oft danebenliegst. Er kann Änderungen vorschlagen und neue Wörter anlegen. Gespeichert wird aber erst, wenn du auf den Knopf drückst.
+**Ein Assistent, der deine Wörter kennt.** Lass dir ein Wort erklären, einen Satz korrigieren oder ein Quiz aus den Wörtern bauen, bei denen du oft danebenliegst. Er kann Änderungen vorschlagen und neue Wörter anlegen. Gespeichert wird aber erst, wenn du auf den Knopf drückst. Er sucht dir auch die lernenswerten Wörter aus einem deutschen Text heraus, korrigiert deinen eigenen Text mit einer kurzen Begründung zu jedem Fehler und spielt mit dir Szenen auf Deutsch durch: beim Arzt, in der Bäckerei, im Vorstellungsgespräch.
 
 **Kurze Geschichten aus deinem Wortschatz.** Du liest eine Geschichte auf deinem Niveau, gebaut aus Wörtern, die du gerade lernst. Diese Wörter sind markiert, und mit der Maus siehst du die Bedeutung.
 
@@ -66,13 +66,13 @@ Jeder Modus hat seinen eigenen Rekord.
 
 **Und die Kleinigkeiten:**
 - Dunkles und helles Design.
-- Oberfläche auf Deutsch, Englisch, Türkisch oder Aserbaidschanisch.
-- Bedeutungen auf Türkisch, Aserbaidschanisch oder Englisch.
+- Oberfläche auf Deutsch, Englisch, Türkisch, Aserbaidschanisch oder Russisch.
+- Bedeutungen auf Türkisch, Aserbaidschanisch, Englisch oder Russisch.
 - Befehlspalette (`Strg K`) und Tastenkürzel überall.
 - Eine kurze Einführungstour beim ersten Start, die jeden Bereich direkt an Ort und Stelle zeigt. Die Tour oder einzelne Kapitel lassen sich in den Einstellungen wiederholen.
 - Erinnerungen als Windows-Benachrichtigung: Tage, Uhrzeiten, Ruhezeiten und Serien-Schutz wählst du selbst.
 - Import aus Excel oder CSV, Export nach Excel, CSV oder PDF.
-- Automatische tägliche Sicherungen, die du mit einem Klick zurückholst.
+- Automatische tägliche Sicherungen, vor dem Speichern geprüft. Ältere Wochen- und Monatssicherungen bleiben bis zu einem Jahr erhalten, und jede lässt sich mit einem Klick zurückholen.
 
 ## Download
 

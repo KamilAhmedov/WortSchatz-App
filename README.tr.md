@@ -43,7 +43,7 @@ Her modun kendi rekoru var.
 
 **Düzenli tutması kolay bir kelime listesi.** Arama yazım hatası olsa da bulur. Artikel, kategori ya da ilerlemeye göre süzebilirsin. Birden çok kelimeyi işaretleyip başka kategoriye taşıyabilir, öğrenildi yapabilir ya da sıfırlayabilirsin. Bir kelimeye tıklayınca bütün geçmişini görürsün.
 
-**Kelimelerini bilen bir asistan.** Bir kelimeyi açıklamasını, bir cümleyi düzeltmesini ya da en çok yanıldığın kelimelerden test hazırlamasını iste. Değişiklik önerebilir, yeni kelime ekleyebilir. Ama sen butona basmadan hiçbir şey kaydedilmez.
+**Kelimelerini bilen bir asistan.** Bir kelimeyi açıklamasını, bir cümleyi düzeltmesini ya da en çok yanıldığın kelimelerden test hazırlamasını iste. Değişiklik önerebilir, yeni kelime ekleyebilir. Ama sen butona basmadan hiçbir şey kaydedilmez. Yapıştırdığın Almanca bir metinden öğrenmeye değer kelimeleri çıkarabilir, kendi yazdığın metni her hatanın kısa nedeniyle düzeltebilir ve seninle Almanca sahneler canlandırabilir: doktorda, fırında, iş görüşmesinde.
 
 **Kendi kelimelerinden kısa hikâyeler.** Öğrendiğin kelimelerle senin seviyende bir hikâye okursun. O kelimeler işaretli olur, üstüne gelince anlamı görünür.
 
@@ -66,13 +66,13 @@ Her modun kendi rekoru var.
 
 **Küçük ama işe yarayan şeyler:**
 - Koyu ve açık tema.
-- Arayüz Türkçe, Azerbaycanca, Almanca ya da İngilizce olabilir.
-- Anlamlar Türkçe, Azerbaycanca ya da İngilizce olabilir.
+- Arayüz Türkçe, Azerbaycanca, Almanca, İngilizce ya da Rusça olabilir.
+- Anlamlar Türkçe, Azerbaycanca, İngilizce ya da Rusça olabilir.
 - Komut paleti (`Ctrl K`) ve her yerde klavye kısayolları.
 - İlk açılışta uygulamanın her bölümünü yerinde gösteren kısa bir tanıtım turu. Turu ya da istediğin bölümü Ayarlar'dan yeniden izleyebilirsin.
 - Windows bildirimi olarak hatırlatıcılar: günleri, saatleri, sessiz saatleri ve seri korumasını sen seçersin.
 - Excel ya da CSV'den içe aktarma. Excel, CSV ya da PDF olarak dışa aktarma.
-- Her gün otomatik yedek; tek tıkla geri yükleme.
+- Her gün, önce kontrol edilen otomatik yedek. Eski haftalık ve aylık yedekler bir yıla kadar saklanır; hepsi tek tıkla geri yüklenir.
 
 ## İndirme
 

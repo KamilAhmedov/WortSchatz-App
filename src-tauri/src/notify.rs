@@ -97,7 +97,36 @@ fn delete_task(name: &str) {
     let _ = schtasks(&["/Delete", "/TN", name, "/F"]);
 }
 
+/// The task as Task Scheduler's own XML. The plain command line cannot say that the task may
+/// also run on battery, and Windows' default is that it may not: a laptop that was not
+/// plugged in never got a reminder.
+fn task_xml(time: &str, days: &str, exe: &Path, kind: &str) -> String {
+    const N: [(&str, &str); 7] = [
+        ("MON", "Monday"), ("TUE", "Tuesday"), ("WED", "Wednesday"), ("THU", "Thursday"), ("FRI", "Friday"), ("SAT", "Saturday"), ("SUN", "Sunday"),
+    ];
+    let on: String = N.iter().filter(|(s, _)| days.split(',').any(|d| d == *s)).map(|(_, l)| format!("<{l} />")).collect();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<Triggers><CalendarTrigger><StartBoundary>{}T{time}:00</StartBoundary><Enabled>true</Enabled><ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek>{on}</DaysOfWeek></ScheduleByWeek></CalendarTrigger></Triggers>
+<Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT5M</ExecutionTimeLimit></Settings>
+<Actions Context="Author"><Exec><Command>{}</Command><Arguments>--hatirlat={kind}</Arguments></Exec></Actions>
+</Task>"#,
+        chrono::Local::now().format("%Y-%m-%d"),
+        esc(&exe.display().to_string()),
+    )
+}
+
 fn create_task(name: &str, time: &str, days: &str, exe: &Path, kind: &str) -> Result<(), String> {
+    let file = std::env::temp_dir().join(format!("wortschatz-gorev-{}.xml", std::process::id()));
+    let mut bytes = vec![0xFF, 0xFE];
+    bytes.extend(task_xml(time, days, exe, kind).encode_utf16().flat_map(u16::to_le_bytes));
+    let made = std::fs::write(&file, bytes).map_err(|e| e.to_string()).and_then(|_| schtasks(&["/Create", "/F", "/TN", name, "/XML", &file.to_string_lossy()]));
+    let _ = std::fs::remove_file(&file);
+    if made.is_ok() {
+        return made;
+    }
     let tr = format!("\"{}\" --hatirlat={kind}", exe.display());
     schtasks(&["/Create", "/F", "/TN", name, "/SC", "WEEKLY", "/D", days, "/ST", time, "/TR", &tr])
 }
@@ -158,7 +187,7 @@ struct Texts {
 fn texts(lang: &str) -> Texts {
     match lang {
         "en" => Texts {
-            due_title: "{n} words are waiting for you",
+            due_title: "{n} {w} waiting for you",
             due_body: "A short review keeps them fresh. It only takes a few minutes.",
             due_body_streak: "Your streak: {s} days. Keep it going with a quick review.",
             short_body: "Time for today's review.",
@@ -170,11 +199,11 @@ fn texts(lang: &str) -> Texts {
             test_body: "This is what your reminders will look like.",
         },
         "de" => Texts {
-            due_title: "{n} Wörter warten auf dich",
+            due_title: "{n} {w} auf dich",
             due_body: "Eine kurze Wiederholung hält sie frisch. Es dauert nur ein paar Minuten.",
             due_body_streak: "Deine Serie: {s} Tage. Mach mit einer kurzen Wiederholung weiter.",
             short_body: "Zeit für die heutige Wiederholung.",
-            streak_title: "Verliere deine {s}-Tage-Serie nicht!",
+            streak_title: "Verliere deine {s}-{d}-Serie nicht!",
             streak_body: "Du hast heute noch nicht gelernt. Ein paar Wörter reichen.",
             open: "Wiederholen",
             later: "Später",
@@ -308,11 +337,18 @@ fn decide(kind: &str, r: &Reminders, s: &db::Summary, now_min: u32, weekday: u8,
         return None;
     }
     let t = texts(lang);
+    // the noun after a number: Russian has three forms, English and German two
+    let (w, d) = match lang {
+        "ru" => (ru_plural(s.due, "слово", "слова", "слов"), ru_plural(s.streak, "день", "дня", "дней")),
+        "en" => (if s.due == 1 { "word is" } else { "words are" }, ""),
+        "de" => (if s.due == 1 { "Wort wartet" } else { "Wörter warten" }, if s.streak == 1 { "Tages" } else { "Tage" }),
+        _ => ("", ""),
+    };
     let fill = |x: &str| {
         x.replace("{n}", &s.due.to_string())
             .replace("{s}", &s.streak.to_string())
-            .replace("{w}", ru_plural(s.due, "слово", "слова", "слов"))
-            .replace("{d}", ru_plural(s.streak, "день", "дня", "дней"))
+            .replace("{w}", w)
+            .replace("{d}", d)
     };
     if kind == "seri" {
         return (s.today_activity == 0 && s.streak > 0).then(|| (fill(t.streak_title), fill(t.streak_body)));
@@ -373,6 +409,28 @@ pub fn run(kind: &str) -> i32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn reminder_tasks_also_run_on_battery() {
+        let x = task_xml("19:30", "MON,SUN", Path::new(r"C:\A & B\wortschatz.exe"), "saat");
+        assert!(x.contains("<DisallowStartIfOnBatteries>false<"));
+        assert!(x.contains("T19:30:00<"));
+        assert!(x.contains("<DaysOfWeek><Monday /><Sunday /></DaysOfWeek>"));
+        assert!(x.contains(r"<Command>C:\A &amp; B\wortschatz.exe</Command><Arguments>--hatirlat=saat</Arguments>"));
+    }
+
+    /// Registers a real task under its own test name, looks at it and removes it.
+    #[test]
+    #[ignore = "changes the Task Scheduler for a moment"]
+    fn windows_accepts_the_task() {
+        let name = r"WortSchatz-Test\Deneme";
+        create_task(name, "03:10", "MON", Path::new(r"C:\Yok Boyle\yok.exe"), "saat").unwrap();
+        let out = std::process::Command::new("schtasks.exe").args(["/Query", "/TN", name, "/XML"]).output().unwrap();
+        delete_task(name);
+        let x = String::from_utf8_lossy(&out.stdout).replace('\0', "");
+        eprintln!("{x}");
+        assert!(x.contains("<DisallowStartIfOnBatteries>false") && x.contains("Yok Boyle"));
+    }
+
     fn sum(due: i64, today: i64, streak: i64) -> db::Summary {
         db::Summary { due, today_activity: today, streak }
     }
@@ -407,6 +465,12 @@ mod tests {
         assert_eq!(decide("saat", &r, &sum(11, 0, 0), 19 * 60, 3, "ru").unwrap().0, "11 слов на повторение");
         assert_eq!(decide("saat", &r, &sum(1, 0, 0), 19 * 60, 3, "ru").unwrap().0, "1 слово на повторение");
         assert_eq!(decide("seri", &r, &sum(5, 0, 5), 21 * 60, 3, "ru").unwrap().0, "Не прерывайте серию в 5 дней!");
+        // English and German: one word, several words
+        assert_eq!(decide("saat", &r, &sum(1, 0, 0), 19 * 60, 3, "en").unwrap().0, "1 word is waiting for you");
+        assert_eq!(decide("saat", &r, &sum(4, 0, 0), 19 * 60, 3, "en").unwrap().0, "4 words are waiting for you");
+        assert_eq!(decide("saat", &r, &sum(1, 0, 0), 19 * 60, 3, "de").unwrap().0, "1 Wort wartet auf dich");
+        assert_eq!(decide("saat", &r, &sum(7, 0, 0), 19 * 60, 3, "de").unwrap().0, "7 Wörter warten auf dich");
+        assert_eq!(decide("seri", &r, &sum(5, 0, 1), 21 * 60, 3, "de").unwrap().0, "Verliere deine 1-Tages-Serie nicht!");
         // turned off → quiet
         assert!(decide("saat", &Reminders::default(), &sum(12, 0, 0), 19 * 60, 3, "tr").is_none());
     }

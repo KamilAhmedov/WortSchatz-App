@@ -4,6 +4,8 @@
   import { untrack } from "svelte";
   import { t } from "../../lib/i18n/index.svelte";
   import { shuffle } from "../../lib/util";
+  import { onDestroy } from "svelte";
+  import { sameMeaning } from "./types";
   import type { Word } from "../../lib/types";
 
   let { words, onanswer, onend }: { words: Word[]; onanswer: (w: Word, ok: boolean) => void; onend: () => void } = $props();
@@ -20,13 +22,18 @@
   let right = $state<Word[]>([]);
   let selL = $state<string | null>(null);
   let selR = $state<string | null>(null);
+  // the two sides apart: with two words of the same meaning, a word can go with the other one's tile
   let matched = $state<Set<string>>(new Set());
+  let matchedR = $state<Set<string>>(new Set());
+  let later: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(later));
   let wrong = $state<{ l: string; r: string } | null>(null);
 
   function load() {
     left = shuffle(groups[g] ?? []);
     right = shuffle(groups[g] ?? []);
     matched = new Set();
+    matchedR = new Set();
     selL = selR = null;
   }
   load();
@@ -37,19 +44,21 @@
     check();
   }
   function pickR(id: string) {
-    if (matched.has(id) || wrong) return;
+    if (matchedR.has(id) || wrong) return;
     selR = selR === id ? null : id;
     check();
   }
   function check() {
     if (!selL || !selR) return;
     const w = left.find((x) => x.id === selL)!;
-    if (selL === selR) {
+    const r = right.find((x) => x.id === selR)!;
+    if (sameMeaning(w, r)) {
       onanswer(w, true);
       matched = new Set([...matched, selL]);
+      matchedR = new Set([...matchedR, selR]);
       selL = selR = null;
       if (matched.size === left.length) {
-        setTimeout(() => {
+        later = setTimeout(() => {
           if (g + 1 < groups.length) {
             g++;
             load();
@@ -82,9 +91,9 @@
     </div>
     <div class="colm">
       {#each right as w (w.id)}
-        <button class="tile" class:sel={selR === w.id} class:done={matched.has(w.id)} class:err={wrong?.r === w.id} onclick={() => pickR(w.id)} disabled={matched.has(w.id)}>
+        <button class="tile" class:sel={selR === w.id} class:done={matchedR.has(w.id)} class:err={wrong?.r === w.id} onclick={() => pickR(w.id)} disabled={matchedR.has(w.id)}>
           <span class="grow">{w.translation}</span>
-          {#if matched.has(w.id)}<Check />{/if}
+          {#if matchedR.has(w.id)}<Check />{/if}
         </button>
       {/each}
     </div>

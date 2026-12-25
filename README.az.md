@@ -43,7 +43,7 @@ Hər rejimin öz rekordu var.
 
 **Səliqəli saxlamaq asan olan söz siyahısı.** Axtarış yazı səhvi olsa da sözü tapır. Artikl, kateqoriya və ya irəliləyişə görə süzə bilərsən. Bir neçə sözü birdən başqa kateqoriyaya keçirə, öyrənildi edə və ya sıfırlaya bilərsən. Sözə klikləyəndə bütün tarixçəsini görürsən.
 
-**Sözlərini tanıyan köməkçi.** Ondan bir sözü izah etməsini, bir cümləni düzəltməsini və ya ən çox səhv etdiyin sözlərdən test hazırlamasını istə. Dəyişiklik təklif edə, yeni söz əlavə edə bilər. Amma sən düyməyə basmasan, heç nə yadda saxlanmır.
+**Sözlərini tanıyan köməkçi.** Ondan bir sözü izah etməsini, bir cümləni düzəltməsini və ya ən çox səhv etdiyin sözlərdən test hazırlamasını istə. Dəyişiklik təklif edə, yeni söz əlavə edə bilər. Amma sən düyməyə basmasan, heç nə yadda saxlanmır. Yapışdırdığın alman mətnindən öyrənməyə dəyər sözləri seçə, öz yazdığın mətni hər səhvin qısa səbəbi ilə düzəldə və səninlə almanca səhnələr canlandıra bilər: həkimdə, çörəkçidə, iş müsahibəsində.
 
 **Öz sözlərindən qısa hekayələr.** Öyrəndiyin sözlərlə öz səviyyəndə hekayə oxuyursan. O sözlər işarələnir, üstünə gələndə mənası görünür.
 
@@ -66,13 +66,13 @@ Hər rejimin öz rekordu var.
 
 **Kiçik, amma faydalı şeylər:**
 - Tünd və açıq tema.
-- İnterfeys Azərbaycan, türk, alman və ya ingilis dilində ola bilər.
-- Mənalar Azərbaycan, türk və ya ingilis dilində ola bilər.
+- İnterfeys Azərbaycan, türk, alman, ingilis və ya rus dilində ola bilər.
+- Mənalar Azərbaycan, türk, ingilis və ya rus dilində ola bilər.
 - Əmr paneli (`Ctrl K`) və hər yerdə klaviatura qısayolları.
 - İlk açılışda tətbiqin hər hissəsini yerində göstərən qısa tanıtım turu. Turu və ya istədiyin bölməni Ayarlardan yenidən izləyə bilərsən.
 - Windows bildirişi kimi xatırlatmalar: günləri, saatları, sakit saatları və ardıcıllıq qoruyucusunu sən seçirsən.
 - Excel və ya CSV-dən idxal. Excel, CSV və ya PDF kimi ixrac.
-- Hər gün avtomatik ehtiyat nüsxə, bir kliklə bərpa.
+- Hər gün, əvvəlcə yoxlanılan avtomatik ehtiyat nüsxə. Köhnə həftəlik və aylıq nüsxələr bir ilə qədər saxlanılır; hamısı bir kliklə bərpa olunur.
 
 ## Yükləmə
 

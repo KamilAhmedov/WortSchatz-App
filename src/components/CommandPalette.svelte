@@ -14,6 +14,25 @@
   let q = $state("");
   let sel = $state(0);
   let listEl: HTMLDivElement | undefined = $state();
+  let inputEl: HTMLInputElement | undefined = $state();
+
+  // Typing goes straight into the box, however the palette was opened. A mouse click on the title
+  // bar ends after the palette mounts and the window (a drag region) can take the focus back, so
+  // the box is focused again once that click is over.
+  $effect(() => {
+    const el = inputEl;
+    if (!el) return;
+    const focus = () => document.activeElement !== el && el.focus({ preventScroll: true });
+    focus();
+    const raf = requestAnimationFrame(focus);
+    const t1 = setTimeout(focus, 60);
+    const t2 = setTimeout(focus, 180);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  });
 
   const close = () => (app.paletteOpen = false);
   const nav = (r: Route) => () => go(r);
@@ -79,8 +98,7 @@
   <div class="pal" transition:scale={{ start: 0.98, duration: 140 }}>
     <div class="top">
       <Search />
-      <!-- svelte-ignore a11y_autofocus -->
-      <input bind:value={q} placeholder={t("cmd.ph")} autofocus onkeydown={key} spellcheck="false" />
+      <input bind:this={inputEl} bind:value={q} placeholder={t("cmd.ph")} onkeydown={key} spellcheck="false" />
       <span class="kbd">Esc</span>
     </div>
     <div class="list" bind:this={listEl}>

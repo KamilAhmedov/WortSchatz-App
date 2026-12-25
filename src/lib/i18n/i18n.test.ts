@@ -36,7 +36,12 @@ describe("languages", () => {
     expect(t("w.count", { n: 24 })).toBe("24 слова");
     expect(t("today.days", { n: 2 })).toBe("2 дня");
     i18n.lang = "en";
-    expect(t("w.count", { n: 1 })).toBe("1 words".replace("1 words", en["w.count"].replace("{n}", "1")));
+    expect(t("w.count", { n: 1 })).toBe("1 word");
+    expect(t("w.count", { n: 2 })).toBe("2 words");
+    expect(t("today.due.title", { n: 1 })).toBe("1 word is due");
+    i18n.lang = "de";
+    expect(t("w.catDone", { n: 1 })).toBe("Kategorie von 1 Wort geändert");
+    expect(t("w.catDone", { n: 3 })).toBe("Kategorie von 3 Wörtern geändert");
   });
 });
 

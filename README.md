@@ -37,7 +37,7 @@ I'm learning German, and I wanted one place for all my words: add a word, review
 
 **A word list that's easy to keep tidy.** The search finds words even with typos. You can filter by article, category or progress, tick several words at once to move them to another category, mark them learned or reset them, and open any word to see its full history.
 
-**An assistant that knows your words.** Ask it to explain a word, fix a sentence or build a quiz from the words you get wrong. It can suggest changes and add new words, but nothing is saved until you press the button.
+**An assistant that knows your words.** Ask it to explain a word, fix a sentence or build a quiz from the words you get wrong. It can suggest changes and add new words, but nothing is saved until you press the button. It can also pick the words worth learning out of a German text you paste, correct your own text with a short reason for each mistake, and play a scene with you in German: at the doctor's, in a bakery, at a job interview.
 
 **Short stories from your own vocabulary.** Read a story at your level made of words you're learning, with those words highlighted. Hover one to see its meaning.
 
@@ -60,13 +60,13 @@ I'm learning German, and I wanted one place for all my words: add a word, review
 
 **And the small things:**
 - Dark and light theme.
-- The interface in English, German, Turkish or Azerbaijani.
-- Meanings in Turkish, Azerbaijani or English.
+- The interface in English, German, Turkish, Azerbaijani or Russian.
+- Meanings in Turkish, Azerbaijani, English or Russian.
 - A command palette (`Ctrl K`) and keyboard shortcuts everywhere.
 - A short guided tour on first start that shows every part of the app in place. Replay it, or any chapter, from Settings.
 - Reminders as Windows notifications: you choose the days, times, quiet hours and a streak guard.
 - Import from Excel or CSV, and export to Excel, CSV or PDF.
-- Automatic daily backups that you can restore with one click.
+- Automatic daily backups, checked before they are saved, with older weekly and monthly ones kept for up to a year. Restore any of them with one click.
 
 ## Download
 

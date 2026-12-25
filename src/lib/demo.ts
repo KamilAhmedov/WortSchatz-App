@@ -55,6 +55,68 @@ const demoLang = (() => {
     return "tr";
   }
 })();
+/* scripted answers for the assistant's special modes (words from a text, correction, role play) */
+const DEMO_HARVEST: [string, string, string, string, string, string][] = [
+  // word, article, Turkish, English, level, sentence
+  ["Wohnung", "die", "daire, ev", "flat", "A2", "Wir haben letzte Woche eine neue Wohnung in der Stadt gefunden."],
+  ["finden", "none", "bulmak", "to find", "A1", "Wir haben letzte Woche eine neue Wohnung in der Stadt gefunden."],
+  ["Miete", "die", "kira", "rent", "A2", "Die Miete ist nicht billig, aber die Lage ist sehr gut."],
+  ["Lage", "die", "konum", "location", "B1", "Die Miete ist nicht billig, aber die Lage ist sehr gut."],
+  ["Vermieter", "der", "ev sahibi", "landlord", "B1", "Der Vermieter hat uns die Schlüssel am Montag gegeben."],
+  ["Schlüssel", "der", "anahtar", "key", "A1", "Der Vermieter hat uns die Schlüssel am Montag gegeben."],
+  ["umziehen", "none", "taşınmak", "to move house", "A2", "Am Samstag ziehen wir um."],
+  ["Nachbar", "der", "komşu", "neighbour", "A2", "Unsere Nachbarn haben uns beim Tragen geholfen."],
+  ["hell", "none", "aydınlık", "bright", "A2", "Das Wohnzimmer ist groß und hell."],
+  ["Arzt", "der", "doktor", "doctor", "A1", "Gegenüber wohnt ein Arzt."],
+];
+function demoAssistantMode(sys: string, said: string, turns: number): string | null {
+  const tr = demoLang === "tr";
+  if (said.startsWith("WORD HARVEST")) {
+    return JSON.stringify({ words: DEMO_HARVEST.map(([word, article, m, en, level, sentence]) => ({ word, article, meaning: tr ? m : en, level, sentence })) });
+  }
+  if (said.includes("Give the facts for EACH")) {
+    const asked = [...said.matchAll(/^\d+\. (?:(?:der|die|das) )?(\S+)/gm)].map((m) => m[1]);
+    const keep = said.includes("text sentence:");
+    return JSON.stringify({
+      words: asked.map((w) => {
+        const d = DEMO_HARVEST.find((x) => x[0] === w);
+        const verb = d?.[1] === "none" && /en$/.test(w);
+        return {
+          word: w, article: d?.[1] ?? "none", translation: d ? (tr ? d[2] : d[3]) : w,
+          sentence: keep && d ? d[5] : `Seit gestern denke ich ständig an ${w}.`,
+          grammarInfo: verb ? (w === "umziehen" ? "Partizip II: umgezogen (sein) · trennbar" : "Partizip II: gefunden (haben) · Präteritum: fand") : d?.[1] !== "none" ? `Plural: die ${w}en` : "",
+          category: verb ? "Fiiller" : "Ev ve Yaşam",
+        };
+      }),
+    });
+  }
+  if (said.startsWith("TEXT CORRECTION")) {
+    const text = said.match(/"""\n([\s\S]*?)\n"""/)?.[1] ?? "";
+    const corrected = text.replace(/habe ich (.*?) gegangen/, "bin ich $1 gegangen").replace(/\bein neue\b/, "eine neue").replace(/\bjacke\b/, "Jacke");
+    const notes = [];
+    if (/habe ich .*? gegangen/.test(text)) notes.push({ wrong: "habe", right: "bin", why: tr ? "„gehen“ bir yer değiştirme fiilidir, Perfekt'te „sein“ alır." : "\"gehen\" is a verb of movement, so the Perfekt uses \"sein\"." });
+    if (/\bein neue\b/.test(text)) notes.push({ wrong: "ein neue", right: "eine neue", why: tr ? "„Jacke“ dişildir (die): Akkusativ'de „eine“." : "\"Jacke\" is feminine (die): accusative \"eine\"." });
+    if (/\bjacke\b/.test(text)) notes.push({ wrong: "jacke", right: "Jacke", why: tr ? "Almancada isimler büyük harfle yazılır." : "German nouns are written with a capital letter." });
+    return JSON.stringify({ corrected, notes });
+  }
+  if (sys.startsWith("ROLE PLAY")) {
+    const lines = [
+      ["Guten Morgen! Was darf es sein? Wir haben heute ganz frische Brötchen.", "Günaydın! Ne arzu edersiniz? Bugün çok taze ekmeklerimiz var.", "Good morning! What can I get you? We have very fresh rolls today."],
+      ["Sehr gern. Möchten Sie die Brötchen in einer Tüte? Das macht dann 2,40 Euro.", "Memnuniyetle. Ekmekleri poşete koyayım mı? Toplam 2,40 Euro.", "With pleasure. Would you like the rolls in a bag? That's 2.40 euros."],
+      ["Danke schön! Brauchen Sie sonst noch etwas, vielleicht ein Brot für morgen?", "Çok teşekkürler! Başka bir şey ister misiniz, belki yarın için bir ekmek?", "Thank you! Anything else, maybe a loaf of bread for tomorrow?"],
+    ];
+    const n = Math.min(lines.length - 1, Math.floor(turns / 2));
+    const l = lines[n];
+    let out = `${l[0]}\n<<<TR\n${tr ? l[1] : l[2]}\n>>>`;
+    if (!said.startsWith("Begin the scene")) {
+      const fixed = said.replace(/^./, (c) => c.toUpperCase()).replace(/\bbrötchen\b/g, "Brötchen").replace(/\bich möchte zwei Brötchen haben\b/i, "Ich hätte gern zwei Brötchen");
+      if (fixed !== said) out += `\n<<<FIX\ncorrected: ${fixed}\nwhy: ${tr ? "İsimler büyük harfle yazılır; „Ich hätte gern …“ daha kibar." : "Nouns take a capital letter; \"Ich hätte gern …\" is more polite."}\n>>>`;
+    }
+    return out;
+  }
+  return null;
+}
+
 const meaning = (tr: string, i: number) => (demoLang === "tr" ? tr : demoLang === "az" ? AZ[i] : EN[i]);
 
 let words: Word[] = SAMPLE.map(([article, word, tr, grammarInfo, cat, sentence], i) => {
@@ -112,7 +174,7 @@ export async function demoCall<T>(cmd: string, a: Record<string, any>): Promise<
     switch (cmd) {
       case "app_info":
         return {
-          version: "1.0.7", dataDir: "C:\\Users\\Demo\\Documents\\WortSchatz",
+          version: "1.0.9", dataDir: "C:\\Users\\Demo\\Documents\\WortSchatz",
           dbFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\wortschatz.db", dbSize: 182_272,
           prefsFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\ayarlar.json",
           keysFile: "C:\\Users\\Demo\\Documents\\WortSchatz\\anahtarlar.dat",
@@ -193,6 +255,9 @@ export async function demoCall<T>(cmd: string, a: Record<string, any>): Promise<
         // the preview has no network: only the assistant gets a scripted answer, to show its tools and cards
         const body = (a.req?.body ?? {}) as { systemInstruction?: { parts: { text: string }[] }; contents?: { parts: { text: string }[] }[] };
         const sys = body.systemInstruction?.parts?.[0]?.text ?? "";
+        const said = body.contents?.at(-1)?.parts?.[0]?.text ?? "";
+        const mode = demoAssistantMode(sys, said, body.contents?.length ?? 1);
+        if (mode) return { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: mode }] } }] }) };
         if (!sys.includes("LOOKING THINGS UP")) throw "NET:demo";
         const last = body.contents?.at(-1)?.parts?.[0]?.text ?? "";
         const reply = !last.startsWith("APP DATA")
@@ -207,9 +272,12 @@ export async function demoCall<T>(cmd: string, a: Record<string, any>): Promise<
         return { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }) };
       }
       case "net_online": return navigator.onLine;
+      case "data_health": return localStorage.getItem("ws-demo-damaged");
       case "backups_list": return [
-        { name: "wortschatz-otomatik-2026-12-18_09-12-03.db", path: "x", size: 180_224, kind: "auto", created: iso(0) },
-        { name: "wortschatz-elle-2026-12-10_21-40-11.db", path: "y", size: 176_128, kind: "manual", created: iso(-8) },
+        { name: "wortschatz-otomatik-2026-12-18_09-12-03.db", path: "x", size: 180_224, kind: "auto", tier: "daily", created: iso(0) },
+        { name: "wortschatz-elle-2026-12-10_21-40-11.db", path: "y", size: 176_128, kind: "manual", tier: "", created: iso(-8) },
+        { name: "wortschatz-otomatik-2026-12-06_10-02-44.db", path: "z", size: 172_032, kind: "auto", tier: "weekly", created: iso(-12) },
+        { name: "wortschatz-otomatik-2026-11-02_18-30-09.db", path: "w", size: 151_552, kind: "auto", tier: "monthly", created: iso(-46) },
       ];
       case "reminders_get": return {
         installed: true,

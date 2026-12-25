@@ -41,22 +41,25 @@ fn protect(data: &[u8], _encrypt: bool) -> Result<Vec<u8>, String> {
     Ok(data.to_vec())
 }
 
-fn read_keys() -> BTreeMap<String, String> {
-    let Ok(raw) = std::fs::read(paths::keys_file()) else { return BTreeMap::new() };
-    protect(&raw, false)
+/// An error only when the file is there but cannot be read right now; keys that belong to
+/// another Windows user or computer cannot be decrypted and count as none.
+fn read_keys_strict() -> Result<BTreeMap<String, String>, String> {
+    let Some(raw) = paths::read_file(&paths::keys_file()).map_err(|e| format!("Anahtarlar okunamadı: {e}"))? else { return Ok(BTreeMap::new()) };
+    Ok(protect(&raw, false)
         .ok()
         .and_then(|plain| serde_json::from_slice::<BTreeMap<String, String>>(&plain).ok())
-        .unwrap_or_default()
+        .unwrap_or_default())
+}
+
+fn read_keys() -> BTreeMap<String, String> {
+    read_keys_strict().unwrap_or_default()
 }
 
 fn write_keys(keys: &BTreeMap<String, String>) -> Result<(), String> {
     paths::ensure_data_dir()?;
     let plain = serde_json::to_vec(keys).map_err(|e| e.to_string())?;
     let enc = protect(&plain, true)?;
-    let path = paths::keys_file();
-    let tmp = path.with_extension("dat.yeni");
-    std::fs::write(&tmp, enc).map_err(|e| format!("Anahtarlar kaydedilemedi: {e}"))?;
-    std::fs::rename(&tmp, &path).map_err(|e| format!("Anahtarlar kaydedilemedi: {e}"))
+    paths::write_file(&paths::keys_file(), "dat.yeni", &enc).map_err(|e| format!("Anahtarlar kaydedilemedi: {e}"))
 }
 
 pub fn get_key(service: &str) -> Option<String> {
@@ -71,7 +74,7 @@ pub fn set_key(service: &str, value: &str) -> Result<(), String> {
     if v.len() > 400 || v.chars().any(|c| c.is_control() || c == ' ') {
         return Err("Anahtar geçersiz görünüyor (boşluk veya özel karakter var).".into());
     }
-    let mut keys = read_keys();
+    let mut keys = read_keys_strict()?;
     if v.is_empty() {
         keys.remove(service);
     } else {
