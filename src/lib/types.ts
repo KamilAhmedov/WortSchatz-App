@@ -100,6 +100,9 @@ export interface ImportRow {
   nextReview?: string | null;
   difficultyLevel?: number | null;
   mistakes?: number | null;
+  reviews?: number | null;
+  lapses?: number | null;
+  lastReview?: string | null;
   createdAt?: string | null;
   exists: boolean;
   owner?: string;
