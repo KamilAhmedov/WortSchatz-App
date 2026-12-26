@@ -487,6 +487,7 @@ pub fn uninstall(wipe_settings: bool, close_app: bool, step: &dyn Fn(&str)) -> R
     }
     script.push_str(&format!(" & rmdir \"{}\"", dir.display()));
     if wipe_settings {
+        crate::paths::wipe_settings();
         if let Some(w) = crate::paths::webview_dir() {
             script.push_str(&format!(" & rmdir /s /q \"{}\"", w.display()));
         }

@@ -40,7 +40,7 @@ struct Session {
 static SESSION: Mutex<()> = Mutex::new(());
 
 fn file() -> std::path::PathBuf {
-    paths::data_dir().join("baglanti.dat")
+    paths::link_file()
 }
 
 fn load() -> Res<Option<Session>> {
@@ -174,7 +174,8 @@ fn fresh(stale: Option<&str>) -> Res<Session> {
     let (status, body) = post(&format!("{}/auth/v1/token?grant_type=refresh_token", s.url), &s.key, None, &json!({ "refresh_token": s.refresh }).to_string())?;
     match status {
         200 => take_tokens(&mut s, &body)?,
-        400 | 401 | 403 | 404 => {
+        // only an answer of the server itself ends the session, not the page of something in between
+        400 | 401 | 403 | 404 if serde_json::from_str::<Value>(&body).is_ok_and(|v| v.is_object()) => {
             s.refresh.clear();
             s.access.clear();
             save(&s)?;

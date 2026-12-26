@@ -9,7 +9,9 @@
 
   let code = $state(""), host = $state(""), email = $state(""), password = $state("");
   let show = $state(false), busy = $state(false), problem = $state("");
-  let seen = $state.raw<Compared | null>(null), way = $state<Way>("up"), working = $state(false);
+  let seen = $state.raw<Compared | null>(null), way = $state<Way>("up"), going = $state(false);
+  // also when this page was left and opened again while it runs
+  const working = $derived(going || (sync.phase === "choose" && sync.state === "busy"));
 
   const say = (e: unknown) => {
     const m = errText(e), k = "sy.err." + m, s = t(k);
@@ -65,9 +67,9 @@
     const text = way === "up" ? t("sy.goUp", { n: fmtNum(seen.app.words) }) : way === "down" ? t("sy.goDown", { n: fmtNum(seen.web.words) }) : t("sy.goMerge");
     const loses = way === "up" ? seen.web.words > 0 : way === "down" && seen.app.words > 0;
     if (!(await confirmDialog({ title: t(`sy.${way}.t`), text, ok: t("sy.go"), danger: loses }))) return;
-    working = true;
+    going = true;
     const ok = await start(way);
-    working = false;
+    going = false;
     if (ok) { seen = null; toast(t("sy.done")); }
     else problem = sync.state === "offline" ? t("sy.err.OFFLINE") : sync.state === "update" ? t("sy.err.NEEDS_UPDATE") : sync.error;
   }

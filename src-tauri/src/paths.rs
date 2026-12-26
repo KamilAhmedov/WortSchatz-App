@@ -6,6 +6,7 @@
 //!   wortschatz.db      words, statistics, records, stories (SQLite)
 //!   ayarlar.json       language, theme, reminders and the other preferences
 //!   anahtarlar.dat     AI keys, encrypted for this Windows user (DPAPI)
+//!   baglanti.dat       connection to the user's own web version, if there is one (DPAPI)
 //!   Yedekler\          automatic and manual backups of the database
 //! ```
 //!
@@ -33,6 +34,17 @@ pub fn prefs_file() -> PathBuf {
 
 pub fn keys_file() -> PathBuf {
     data_dir().join("anahtarlar.dat")
+}
+
+pub fn link_file() -> PathBuf {
+    data_dir().join("baglanti.dat")
+}
+
+/// The uninstaller's "also delete settings and API keys". Words, statistics and backups stay.
+pub fn wipe_settings() {
+    for f in [prefs_file(), keys_file(), link_file()] {
+        let _ = std::fs::remove_file(f);
+    }
 }
 
 pub fn backups_dir() -> PathBuf {
@@ -106,4 +118,24 @@ pub fn write_prefs(v: &serde_json::Value) -> Result<(), String> {
     ensure_data_dir()?;
     let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
     write_file(&prefs_file(), "json.yeni", text.as_bytes()).map_err(|e| format!("Ayarlar yazılamadı: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore = "uses a temporary data folder through WORTSCHATZ_DATA; run alone"]
+    fn wiping_settings_keeps_the_words() {
+        let dir = std::env::temp_dir().join(format!("wortschatz-wipe-{}", std::process::id()));
+        std::env::set_var("WORTSCHATZ_DATA", &dir);
+        super::ensure_data_dir().unwrap();
+        std::fs::create_dir_all(super::backups_dir()).unwrap();
+        for f in ["wortschatz.db", "ayarlar.json", "anahtarlar.dat", "baglanti.dat", "Yedekler/a.db"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        super::wipe_settings();
+        let there = |f: &str| dir.join(f).exists();
+        assert!(there("wortschatz.db") && there("Yedekler/a.db"));
+        assert!(!there("ayarlar.json") && !there("anahtarlar.dat") && !there("baglanti.dat"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
