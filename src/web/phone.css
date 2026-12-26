@@ -85,7 +85,7 @@ html.phone #app .review .top { padding: 8px 6px 8px 12px; gap: 4px; flex-wrap: w
 html.phone #app .review .top .prog { order: 9; flex: 1 0 100%; padding: 2px 8px 2px 2px; }
 /* the three buttons always stay beside it; long languages get two lines instead */
 html.phone #app .review .top .seg { flex: 1 1 0; min-width: 0; max-width: 260px; margin-right: auto; }
-html.phone #app .review .top .seg button { flex: 1 1 auto; min-width: 0; padding: 0 6px; white-space: normal; line-height: 1.12; }
+html.phone #app .review .top .seg button { flex: 1 1 auto; justify-content: center; text-align: center; min-width: 0; padding: 0 6px; white-space: normal; line-height: 1.12; }
 html.phone #app .review .tap { display: none; }
 html.phone #app .review .center { padding: 12px 12px 10px; gap: 12px; justify-content: flex-start; }
 html.phone #app .review .card-wrap { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; }

@@ -14,16 +14,18 @@ const MARK = ".wortschatz-export";
 if (existsSync(to) && readdirSync(to).length && !existsSync(join(to, MARK))) throw new Error(to + " is not empty and was not made by this script");
 mkdirSync(to, { recursive: true });
 
-const OURS = ["src", "web", "supabase", "vite.config.ts", "vitest.config.ts", "vercel.json", "tsconfig.json", "svelte.config.js", "package.json", ".gitignore", ".env.example"];
+const OURS = ["src", "web", "supabase", "vite.config.ts", "vitest.config.ts", "vercel.json", "tsconfig.json", "svelte.config.js", "package.json", ".gitignore", ".env.example", "docs", ...readdirSync(join(from, "web/repo")).filter((f) => f.endsWith(".md"))];
 for (const f of OURS) rmSync(join(to, f), { recursive: true, force: true });
 
 const read = (f) => readFileSync(join(from, f), "utf8");
 const write = (f, s) => { mkdirSync(dirname(join(to, f)), { recursive: true }); writeFileSync(join(to, f), s); };
 const swap = (s, a, b) => { if (!s.includes(a)) throw new Error("not found: " + a); return s.replaceAll(a, b); };
-const copy = (f, skip = []) => cpSync(join(from, f), join(to, f), { recursive: true, filter: (x) => !skip.includes(relative(from, x).replaceAll("\\", "/")) && !/node_modules|\.vite|\.test\.ts$/.test(x) });
+const copy = (f, skip = []) => cpSync(join(from, f), join(to, f), { recursive: true, filter: (x) => !skip.includes(relative(from, x.replace(/^\\\\\?\\/, "")).replaceAll("\\", "/")) && !/node_modules|\.vite|\.test\.ts$/.test(x) });
 
 copy("src", ["src/setup", "src/main.ts"]);
 for (const f of ["index.html", "main.ts", "sw.js", "public", "dev", "test"]) copy("web/" + f);
+// the front page of the repository: README in four languages and its pictures
+cpSync(join(from, "web/repo"), to, { recursive: true });
 copy("tsconfig.json");
 copy("svelte.config.js");
 write("web/test/server.ts", swap(read("web/test/server.ts"), '"../supabase/migrations/"', '"../../supabase/migrations/"'));
@@ -46,9 +48,9 @@ const p = JSON.parse(read("package.json")), web = JSON.parse(read("web/package.j
 const take = (names) => Object.fromEntries(names.map((n) => [n, JSON.parse(read(`node_modules/${n}/package.json`)).version]));
 write("package.json", JSON.stringify({
   ...web,
-  description: "Self-hosted German vocabulary trainer: spaced repetition, AI help, works offline, syncs with the desktop app.",
+  description: "Self-hosted German vocabulary trainer: spaced repetition, AI help, works offline, keeps phone and computer in step.",
   license: "MIT",
-  engines: { node: ">=20" },
+  engines: { node: ">=22" },
   scripts: { dev: "vite", build: "vite build", preview: "vite preview", check: "svelte-check --tsconfig ./tsconfig.json --threshold error" },
   dependencies: take(Object.keys(p.dependencies)),
   devDependencies: take(["@electric-sql/pglite", "@sveltejs/vite-plugin-svelte", "@tsconfig/svelte", "svelte", "svelte-check", "typescript", "vite"]),
