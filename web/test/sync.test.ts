@@ -402,7 +402,7 @@ describe("the database", () => {
     await d.query("insert into public.words (user_id, word, translation, article, mistakes, ease_factor, created_at) select $1, 'w' || g, 't' || g, 'die', g % 3, 2.36, now() - interval '9 days' from generate_series(1, 700) g", [u]);
     await d.query("insert into public.daily_stats (user_id, date, review_count, practice_count) values ($1, current_date, 7, 3)", [u]);
     const old = await d.query("select id, word, translation, article, mistakes, ease_factor, next_review, created_at from public.words order by id");
-    await d.exec(SQL_SYNC); await d.exec(SQL_SYNC);
+    await d.exec(SQL_SYNC); await d.exec(SQL_INIT + "\n" + SQL_SYNC); // setup.sql for new owners is both files in one
     const now = await d.query("select id, word, translation, article, mistakes, ease_factor, next_review, created_at from public.words order by id");
     expect(now.rows).toEqual(old.rows);
     expect((await d.query("select * from ws_private.words_before_sync")).rows).toHaveLength(700);
