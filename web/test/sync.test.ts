@@ -150,6 +150,26 @@ describe("two devices", () => {
     expect(a.view().words.map((w) => w.word).sort()).toEqual(["vier", "zwei"]);
   });
 
+  it("a word that comes back brings the answers given just before it was deleted", async () => {
+    const { a, b } = await pair();
+    a.add("Haus", "ev"); await settleBoth(a, b);
+    const id = a.find("Haus")[0].id;
+    await wait();
+    b.do((l) => l.update(id, { translation: "ev, yuva" }));
+    a.review(id, 3); await wait(); a.review(id, 1); a.do((l) => l.remove([id]));
+    await settleBoth(a, b);
+    await a.sync(lostAnswer(a.rpc)).catch(() => {}); await settleBoth(a, b);
+    expect(b.find("Haus")[0]).toMatchObject({ translation: "ev, yuva", reviews: 2, lapses: 1 });
+    // the other way round: reviewed on one, already deleted on the server, then edited on a third
+    const c = new Device(a.rpc); await c.sync();
+    b.do((l) => l.remove([id])); await b.sync();
+    a.review(id, 3); await a.sync(); expect(a.find("Haus")).toHaveLength(0);
+    await wait(); c.do((l) => l.update(id, { sentence: "Das Haus ist alt." })); await c.sync();
+    await settleBoth(a, b); await c.sync();
+    expect(a.find("Haus")[0]).toMatchObject({ sentence: "Das Haus ist alt.", reviews: 3 });
+    for (const d of [a, b, c]) expect(d.s.kv.has("graves")).toBe(false);
+  });
+
   it("undo of a review travels too", async () => {
     const { a, b } = await pair();
     const w = a.add("rot", "kırmızı");
@@ -393,6 +413,38 @@ describe("the database", () => {
     expect(waiting(dev.s)).toBe(0);
   }, 60_000);
 
+  it("works when it is installed by a role with the rights of Supabase's SQL editor (not a superuser)", async () => {
+    const d = await bare();
+    await d.exec(`
+      create role editor nologin nosuperuser bypassrls createrole;
+      grant create, usage on schema public to editor with grant option;
+      grant usage on schema auth to editor; grant select, references on auth.users to editor;
+      do $$ begin execute format('grant create on database %I to editor', current_database()); end $$;
+      alter publication supabase_realtime owner to editor;
+      alter default privileges for role editor in schema public grant all on tables to anon, authenticated;
+      alter default privileges for role editor in schema public grant execute on functions to anon, authenticated;
+      create role auth_admin nologin; grant usage on schema auth to auth_admin; alter table auth.users owner to auth_admin;
+      grant select, references on auth.users to editor;`);
+    const u = await user(d, "a@test"), other = await user(d, "b@test");
+    await d.exec("set role editor"); await d.exec(SQL_INIT);
+    await d.query("insert into public.words (user_id, word, translation) values ($1, 'alt', 'eski')", [u]);
+    await d.exec(SQL_SYNC); await d.exec(SQL_SYNC); await d.exec("reset role");
+    const owner = await d.query("select distinct pg_get_userbyid(relowner) as o from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'");
+    expect(owner.rows).toEqual([{ o: "editor" }]);
+    const x = new Device(rpcFor(d, u)), y = new Device(rpcFor(d, u)), z = new Device(rpcFor(d, other));
+    await x.sync(); x.add("Haus", "ev"); await x.sync(); await y.sync();
+    y.review(y.find("alt")[0].id, 3); await y.sync(); await x.sync(); await z.sync();
+    expect([x.find("alt")[0].reviews, y.find("Haus").length, z.s.words.size]).toEqual([1, 1, 0]);
+    const day = await x.rpc<string>("ws_snapshot_now", {});
+    await as(d, u, (tx) => tx.query("delete from public.words where word = 'Haus'")); await x.sync(); expect(x.find("Haus")).toHaveLength(0);
+    await x.rpc("ws_snapshot_restore", { p_id: day }); await y.sync(); expect(y.find("Haus")).toHaveLength(1);
+    await expect(as(d, null, (tx) => tx.query("select public.ws_info()"))).rejects.toThrow(/permission denied/);
+    await expect(as(d, u, (tx) => tx.query("select * from ws_private.words_before_sync"))).rejects.toThrow(/permission denied/);
+    // the account is deleted by Supabase's own login service
+    await d.exec("set role auth_admin"); await d.query("delete from auth.users where id = $1", [u]); await d.exec("reset role");
+    expect((await d.query("select 1 from public.words union all select 1 from public.word_tombstones")).rows).toEqual([]);
+  }, 60_000);
+
   it("keeps a limited number of restore points and no old batches", async () => {
     const { uid, a } = await pair();
     a.add("Haus", "ev"); await a.sync();
@@ -429,7 +481,6 @@ describe("thousands of random situations", () => {
     let reviews = 0, practice = 0;
     const count = new Map<string, number>();
     let serial = 0;
-    const removed = new Set<string>();
     for (let step = 0; step < 90; step++) {
       const d = pickOne(devs), ws = [...d.s.words.values()], p = r();
       if (p < 0.3) await d.sync(undefined, { words: 1 + Math.floor(r() * 6), page: 1 + Math.floor(r() * 9) }).catch((e) => { if (!/offline|lost/.test(String(e))) throw e; });
@@ -437,7 +488,7 @@ describe("thousands of random situations", () => {
       else if (p < 0.78) { const w = pickOne(ws); d.review(w.id, pickOne<Grade>([1, 2, 3, 4])); reviews++; count.set(w.word, (count.get(w.word) ?? 0) + 1); }
       else if (p < 0.86) { d.do((l) => { l.bumpMistakes(pickOne(ws).id, r() < 0.5 ? 1 : -1); l.bumpDay(0, 1, 0); }); practice++; }
       else if (p < 0.94) d.do((l) => l.update(pickOne(ws).id, pickOne<WordInput>([{ sentence: "s" + step }, { translation: "t" + step }, { category: ["c" + (step % 4)] }])));
-      else if (p < 0.98) { const w = pickOne(ws); d.do((l) => l.remove([w.id])); removed.add(w.word); }
+      else if (p < 0.98) { const w = pickOne(ws); d.do((l) => l.remove([w.id])); }
       else { const w = pickOne(ws); const g = { ...w }; d.review(w.id, 3); d.do((l) => l.undoReview(w.id, g, [...d.s.stats.keys()].at(-1)!)); }
     }
     for (const d of devs) d.rpc = rpcFor(db, uid);
@@ -452,9 +503,7 @@ describe("thousands of random situations", () => {
     for (const w of x.words) {
       if (w.word.startsWith("gleich")) continue;
       const c = count.get(w.word) ?? 0;
-      // deleted here, edited there: it comes back, only answers given on the deleting device just before may be missing on it
-      if (removed.has(w.word)) { expect(w.reviews, w.word).toBeLessThanOrEqual(c); expect(w.reviews, w.word).toBeGreaterThanOrEqual(c - 3); }
-      else expect(w.reviews, w.word).toBe(c);
+      expect(w.reviews, w.word).toBe(c); // also when it was deleted here, edited there and came back
     }
   });
 });

@@ -89,7 +89,7 @@ export class State {
   scores = new Table<Highscore>();
   baseScores = new Table<Highscore>();
   stories = new Table<Story>();
-  /** uid, cursor, pending (the batch on its way), linking, rejected, met, aliases, srs, baseSrs, srsAt */
+  /** uid, cursor, pending (the batch on its way), linking, rejected, met, aliases, graves, srs, baseSrs, srsAt */
   kv = new Table<unknown>();
 }
 
@@ -148,6 +148,26 @@ export function mergeRow(l: Row, b: Row, s: Row): Row {
   return o;
 }
 
+/* Words deleted here whose last answers have not been sent yet. They go out together with the delete:
+   when an edit on another device brings the word back, it comes back with them. */
+type Graves = Record<string, Row>;
+const graves = (s: State): Graves => ({ ...((s.kv.get("graves") ?? {}) as Graves) });
+function setGraves(s: State, g: Graves) {
+  if (Object.keys(g).length) s.kv.set("graves", g);
+  else if (s.kv.has("graves")) s.kv.delete("graves");
+}
+/** only the answers of a deleted word matter, a changed text does not */
+const answersOf = (l: Row, b: Row): Row => ({ ...l, ...Object.fromEntries(TEXT.map((f) => [f, b[f]])), editedAt: b.editedAt }) as Row;
+
+/** Deletes a word on this device. */
+export function bury(s: State, id: string) {
+  const l = s.words.get(id), b = s.base.get(id);
+  // without a base it may be on its way to the server for the first time right now
+  const sent = !b && (s.kv.get("pending") as Request | undefined)?.words.some((c) => c.row.id === id);
+  if (l && (b ? diffWord(answersOf(l, b), b) : sent)) setGraves(s, { ...graves(s), [id]: l });
+  s.words.delete(id);
+}
+
 /* ------------------------------------------------------------------ sending */
 
 export interface Limits { words: number; page: number }
@@ -164,6 +184,15 @@ export function prepare(s: State, newId: () => string, now: string, lim: Limits 
   const refused = (s.kv.get("rejected") ?? {}) as Record<string, string>;
   const met = (s.kv.get("met") ?? []) as string[];
   let keys: Map<string, number> | null = null;
+  const dead = graves(s), held = new Set<string>();
+  for (const id of Object.keys(dead)) {
+    const b = s.base.get(id);
+    const c = b && !s.words.has(id) ? diffWord(cleanRow(answersOf(dead[id], b)), b) : null;
+    if (!c) delete dead[id];
+    else if (req.words.length < lim.words) req.words.push(c);
+    else held.add(id); // its delete waits for the next batch too
+  }
+  if (s.kv.has("graves")) setGraves(s, dead);
   for (const l of s.words.values()) {
     if (req.words.length >= lim.words) break;
     if (refused[l.id] === l.updatedAt) continue;
@@ -175,7 +204,7 @@ export function prepare(s: State, newId: () => string, now: string, lim: Limits 
     }
     req.words.push(c);
   }
-  for (const b of s.base.values()) if (!s.words.has(b.id)) req.deletes.push({ id: b.id, editedAt: b.editedAt });
+  for (const b of s.base.values()) if (!s.words.has(b.id) && !held.has(b.id)) req.deletes.push({ id: b.id, editedAt: b.editedAt });
   for (const l of s.stats.values()) {
     const b = s.baseStats.get(l.date);
     const c: StatChange = { date: l.date, r: l.reviewCount - (b?.reviewCount ?? 0), p: l.practiceCount - (b?.practiceCount ?? 0), n: l.newWords - (b?.newWords ?? 0) };
@@ -204,6 +233,7 @@ export function settle(s: State, req: Request, a: Answer): boolean {
   if (uid && uid !== a.uid) throw new AccountChanged("other account");
   if (!uid) s.kv.set("uid", a.uid);
   let changed = false;
+  const dead = graves(s);
 
   if (req.batch) {
     const waiting = s.kv.get("pending") as Request | undefined;
@@ -217,7 +247,7 @@ export function settle(s: State, req: Request, a: Answer): boolean {
     }
     for (const id of Object.keys(refused)) if (!s.words.has(id)) delete refused[id];
     s.kv.set("rejected", refused);
-    for (const d of req.deletes) s.base.delete(d.id);
+    for (const d of req.deletes) { s.base.delete(d.id); delete dead[d.id]; }
     for (const d of req.stats) {
       const b = s.baseStats.get(d.date) ?? { date: d.date, reviewCount: 0, practiceCount: 0, newWords: 0 };
       s.baseStats.set(d.date, { date: d.date, reviewCount: b.reviewCount + d.r, practiceCount: b.practiceCount + d.p, newWords: b.newWords + d.n });
@@ -254,8 +284,15 @@ export function settle(s: State, req: Request, a: Answer): boolean {
 
   for (const n of a.words) {
     const l = s.words.get(n.id), b = s.base.get(n.id);
-    if (!l && b && n.editedAt <= b.editedAt) { s.base.set(n.id, n); continue; } // deleted here meanwhile: that goes out next
-    const next = l && b ? mergeRow(l, b, n) : n;
+    const g = !l && b && dead[n.id] ? answersOf(dead[n.id], b) : undefined;
+    if (!l && b && n.editedAt <= b.editedAt) { // deleted here meanwhile: that goes out next
+      if (g) dead[n.id] = mergeRow(g, b, n);
+      s.base.set(n.id, n);
+      continue;
+    }
+    delete dead[n.id];
+    const mine = l ?? g;
+    const next = mine && b ? mergeRow(mine, b, n) : n;
     s.base.set(n.id, n);
     if (!l || diffWord(next, l) || l.difficultyLevel !== next.difficultyLevel || l.createdAt !== next.createdAt || l.editedAt !== next.editedAt) {
       s.words.set(n.id, { ...next, updatedAt: a.now });
@@ -266,11 +303,14 @@ export function settle(s: State, req: Request, a: Answer): boolean {
     const l = s.words.get(id), b = s.base.get(id);
     if (!b) continue; // never shared: nothing to do with the server's word
     if (l && TEXT.some((f) => !same(l[f], b[f]))) continue; // edited here meanwhile: that brings it back
-    s.base.delete(id);
+    const last = l ?? dead[id];
+    if (last && diffWord(answersOf(last, b), b)) dead[id] = last; // answered here meanwhile: that is still told
+    else { s.base.delete(id); delete dead[id]; }
     if (!l) continue;
     s.words.delete(id);
     changed = true;
   }
+  if (Object.keys(dead).length || s.kv.has("graves")) setGraves(s, dead);
   for (const n of a.stats) {
     const l = s.stats.get(n.date), b = s.baseStats.get(n.date);
     const add = (k: "reviewCount" | "practiceCount" | "newWords") => Math.max(0, n[k] + (l?.[k] ?? 0) - (b?.[k] ?? 0));
@@ -312,6 +352,7 @@ export async function syncAll(store: Store, rpc: Rpc, o: { newId: () => string; 
     const now = await store.update((s) => settle(s, req, a));
     if (now) { changed = true; o.onChange?.(); }
     if (!req.batch && !a.more) {
+      if (await store.update((s) => s.kv.has("graves"))) continue;
       await store.update((s) => { if (s.kv.has("linking")) s.kv.delete("linking"); });
       return changed;
     }

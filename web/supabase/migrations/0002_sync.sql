@@ -18,7 +18,7 @@
 begin;
 
 create schema if not exists ws_private;
-revoke all on schema ws_private from public;
+revoke all on schema ws_private from public, anon;
 
 -- ============================================================
 -- 0) Copy of the data as it was before this update
@@ -29,7 +29,7 @@ begin
   foreach t in array array['words','daily_stats','highscores'] loop
     if to_regclass('ws_private.' || t || '_before_sync') is null then
       execute format('create table ws_private.%I as table public.%I', t || '_before_sync', t);
-      execute format('revoke all on ws_private.%I from public', t || '_before_sync');
+      execute format('revoke all on ws_private.%I from public, anon, authenticated', t || '_before_sync');
     end if;
   end loop;
 end $$;
@@ -80,6 +80,7 @@ create table if not exists public.word_tombstones (
   sync_seq   bigint not null default 0,
   primary key (user_id, id)
 );
+alter table public.word_tombstones enable row level security;
 create index if not exists word_tombstones_seq_idx on public.word_tombstones (user_id, sync_seq);
 
 -- settings shared by all devices (only the review frequency)
@@ -89,6 +90,7 @@ create table if not exists public.user_settings (
   updated_at timestamptz not null default now(),
   sync_seq   bigint not null default 0
 );
+alter table public.user_settings enable row level security;
 
 -- batches already applied (removed after 180 days)
 create table if not exists public.sync_batches (
@@ -98,6 +100,7 @@ create table if not exists public.sync_batches (
   created_at timestamptz not null default now(),
   primary key (user_id, batch_id)
 );
+alter table public.sync_batches enable row level security;
 
 -- parts of a full upload that is still being sent (removed when it finishes, or after a day)
 create table if not exists public.sync_uploads (
@@ -108,6 +111,7 @@ create table if not exists public.sync_uploads (
   created_at timestamptz not null default now(),
   primary key (user_id, upload_id, part)
 );
+alter table public.sync_uploads enable row level security;
 
 -- restore points of an account
 create table if not exists public.sync_snapshots (
@@ -118,6 +122,7 @@ create table if not exists public.sync_snapshots (
   data       jsonb not null,
   created_at timestamptz not null default now()
 );
+alter table public.sync_snapshots enable row level security;
 create index if not exists sync_snapshots_user_idx on public.sync_snapshots (user_id, created_at desc);
 
 do $$
@@ -386,7 +391,7 @@ declare
   txt jsonb := case when jsonb_typeof(c->'text') = 'object' then c->'text' end;
   o jsonb := c->'srs'->0;
   d jsonb := coalesce(c->'d', '{}');
-  f text; was jsonb; want jsonb; cur jsonb; later boolean;
+  f text; was jsonb; want jsonb; cur jsonb; later boolean; dead boolean := false;
 begin
   select * into s from public.words where id = n.id and user_id = p_user;
 
@@ -394,8 +399,12 @@ begin
     -- deleted elsewhere: a review alone does not bring it back, an edit does (with all it had when it was deleted)
     select * into grave from public.word_tombstones where user_id = p_user and id = n.id;
     if grave.id is not null then
-      if txt is null then return null; end if;
-      if grave.data is not null then
+      if txt is null then
+        -- the answers are still noted on the deleted word, in case an edit brings it back later
+        if grave.data is null then return null; end if;
+        s := ws_private.word_row(p_user, grave.data);
+        dead := true;
+      elsif grave.data is not null then
         perform ws_private.insert_word(ws_private.word_row(p_user, grave.data));
         select * into s from public.words where id = n.id and user_id = p_user;
       end if;
@@ -456,6 +465,12 @@ begin
   s.reviews := greatest(0, s.reviews + coalesce((d->>'reviews')::int, 0));
   s.lapses := least(s.reviews, greatest(0, s.lapses + coalesce((d->>'lapses')::int, 0)));
   s.mistakes := greatest(0, s.mistakes + coalesce((d->>'mistakes')::int, 0));
+
+  if dead then
+    s.difficulty_level := ws_private.difficulty(s.difficulty_level, s.lapses, s.reviews);
+    update public.word_tombstones set data = ws_private.word_json(s) where user_id = p_user and id = n.id;
+    return null;
+  end if;
 
   update public.words set word = s.word, article = s.article, translation = s.translation, sentence = s.sentence, grammar_info = s.grammar_info,
       category = s.category, repetition = s.repetition, interval = s.interval, ease_factor = s.ease_factor, next_review = s.next_review,

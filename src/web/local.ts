@@ -3,7 +3,7 @@
  * (validation, counters, difficulty), so a word behaves the same in both.
  */
 import type { Article, ImportRow, StatDay, StoryData, Story, Word, WordInput } from "../lib/types";
-import { cleanText, State, TEXT, wordKey, type Row } from "./sync-core";
+import { bury, cleanText, State, TEXT, wordKey, type Row } from "./sync-core";
 import { localDay } from "../lib/util";
 
 export const uuid = (): string =>
@@ -108,7 +108,7 @@ export class Local {
       if (!w) continue;
       // a word added by hand today and deleted again should not stay in today's "new words"
       if (w.counted && localDay(new Date(w.createdAt)) === day) today++;
-      this.s.words.delete(w.id);
+      bury(this.s, w.id);
       n++;
     }
     if (today) this.bumpDay(0, 0, -today);
