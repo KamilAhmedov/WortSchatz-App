@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { Volume2, Pencil, Undo2, ListOrdered, PartyPopper, Dumbbell, House, Coffee, Plus, RotateCw, Frown, Brain, ThumbsUp, Zap, PanelRightClose, PanelRightOpen, Shuffle, Copy, Check, BotMessageSquare } from "@lucide/svelte";
+  import { Volume2, Pencil, Undo2, ListOrdered, PartyPopper, Dumbbell, House, Coffee, Plus, RotateCw, Frown, Brain, ThumbsUp, Zap, PanelRightClose, PanelRightOpen, Shuffle, Copy, Check, BotMessageSquare, X } from "@lucide/svelte";
   import { app, go, openEditor, askAssistant, reviewWord, undoReview, setPrefs, toast, toastError } from "../lib/store.svelte";
   import { t, relDay, fmtNum, catName } from "../lib/i18n/index.svelte";
   import { nextReview, previewIntervals, learnPercent, srsConfig, type Grade } from "../lib/srs";
   import { fullWord, localDay } from "../lib/util";
   import { speak } from "../lib/speech";
   import { isPhone } from "../lib/platform";
+  import { layer } from "../lib/layers.svelte";
   import type { Word } from "../lib/types";
 
   // the session is a snapshot of ids; the words themselves stay live (edits show up)
@@ -29,6 +30,8 @@
   const byId = $derived(new Map(app.words.map((w) => [w.id, w])));
   const card = $derived(byId.get(queue[index] ?? ""));
   const done = $derived(index >= queue.length);
+  // on a phone the list lies over the card, on a wide screen it stands beside it
+  layer(() => isPhone() && showQueue && !!queue.length && !done, () => (showQueue = false));
   // a word deleted meanwhile (by the assistant, from another window…) leaves the session instead of a blank card
   $effect(() => {
     if (index < queue.length && !byId.has(queue[index])) queue = queue.filter((id, i) => i < index || byId.has(id));
@@ -153,6 +156,7 @@
     queue = q;
     turn = "";
     flipped = false;
+    if (isPhone()) showQueue = false;
   }
 
   function restartWithDue() {
@@ -327,8 +331,12 @@
   </div>
 
   {#if showQueue && queue.length && !done}
+    {#if isPhone()}
+      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+      <div class="page-shade" onclick={() => (showQueue = false)}></div>
+    {/if}
     <aside class="queue" data-tour="queue">
-      <div class="qh"><ListOrdered /><strong class="grow">{t("rv.queue")}</strong><span class="badge info">{left}</span></div>
+      <div class="qh"><ListOrdered /><strong class="grow">{t("rv.queue")}</strong><span class="badge info">{left}</span>{#if isPhone()}<button class="icon-btn" aria-label={t("common.close")} onclick={() => (showQueue = false)}><X /></button>{/if}</div>
       <p class="hint qhint">{t("rv.queueHint")}</p>
       <div class="ql">
         {#each queue as id, i (id + ":" + i)}

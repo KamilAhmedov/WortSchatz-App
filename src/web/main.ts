@@ -5,6 +5,7 @@ import { platform } from "../lib/platform";
 import { unlockAudio } from "../lib/speech";
 import { TEXT } from "./texts";
 import { setupScreen } from "./platform-setup";
+import { setupSwipe } from "./swipe";
 import Web from "./Web.svelte";
 import WebData from "./WebData.svelte";
 import Account from "./Account.svelte";
@@ -16,6 +17,7 @@ platform.data = WebData;
 platform.account = Account;
 platform.status = SyncStatus;
 setupScreen();
+setupSwipe();
 
 window.addEventListener("contextmenu", (e) => {
   if (!(e.target as HTMLElement).closest("input, textarea, a, [contenteditable], .selectable")) e.preventDefault();

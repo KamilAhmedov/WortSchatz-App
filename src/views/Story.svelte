@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import AiGate from "../components/AiGate.svelte";
   import Select from "../components/Select.svelte";
-  import { app, confirmDialog, setPrefs, toast, toastError } from "../lib/store.svelte";
+  import { app, confirmDialog, dismissToast, setPrefs, toast, toastError } from "../lib/store.svelte";
   import { t, i18n, fmtDateTime } from "../lib/i18n/index.svelte";
   import { api } from "../lib/api";
   import { aiErrorText, askJson, withFallback } from "../lib/ai";
@@ -31,6 +31,13 @@
   let busy = $state(false);
   let error = $state("");
   let showTr = $state(false);
+  /** a finger cannot hover: there a tap on a marked word says what it means */
+  let shown = 0;
+  function meaning(tk: { hit?: string }) {
+    if (!matchMedia("(hover: none)").matches && !isPhone()) return;
+    dismissToast(shown);
+    shown = toast(tk.hit ?? "", "info");
+  }
   let reading = $state(false);
 
   const poolSize = $derived(pickStoryWords(app.words, mode).length);
@@ -215,7 +222,7 @@
             <div class="text" class:split={showTr}>
               <div class="de selectable">
                 {#each paras as p, k (k)}
-                  <p>{#each tokens(p) as tk, j (j)}{#if tk.hit}<mark data-tip={tk.hit} data-tip-pos="top">{tk.tok}</mark>{:else}{tk.tok}{/if}{/each}</p>
+                  <p>{#each tokens(p) as tk, j (j)}{#if tk.hit}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions --><mark data-tip={tk.hit} data-tip-pos="top" onclick={() => meaning(tk)}>{tk.tok}</mark>{:else}{tk.tok}{/if}{/each}</p>
                 {/each}
               </div>
               {#if showTr}

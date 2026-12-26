@@ -3,6 +3,7 @@
   import type { Component } from "svelte";
   import { app, practiceAnswer, saveHighscore, setPrefs, toast } from "../lib/store.svelte";
   import { t } from "../lib/i18n/index.svelte";
+  import { layer } from "../lib/layers.svelte";
   import { shuffle, lastSeen } from "../lib/util";
   import { isNew } from "../lib/srs";
   import Game from "./practice/Game.svelte";
@@ -134,6 +135,8 @@
     }
   }
 
+  // "back" on a phone: out of the game first, then to the list of games
+  layer(() => phase !== "modes", () => (phase === "play" ? quit() : (phase = "modes")));
   function quit() {
     if (session.correct + session.wrong > 0) end();
     else phase = "modes";

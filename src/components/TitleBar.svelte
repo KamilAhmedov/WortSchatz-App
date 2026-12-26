@@ -4,9 +4,11 @@
   import { app, checkNet, effectiveTheme, toggleTheme } from "../lib/store.svelte";
   import { t } from "../lib/i18n/index.svelte";
   import { win, inTauri } from "../lib/api";
+  import { layer } from "../lib/layers.svelte";
 
   let maximized = $state(false);
   let netOpen = $state(false);
+  layer(() => netOpen, () => (netOpen = false));
 
   onMount(() => {
     let off: (() => void) | undefined;

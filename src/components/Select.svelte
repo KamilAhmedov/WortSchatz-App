@@ -13,6 +13,8 @@
      so dialogs and scroll areas never clip it, and opens upwards when there is no room. */
   import { ChevronDown, Check } from "@lucide/svelte";
   import { tick } from "svelte";
+  import { isPhone } from "../lib/platform";
+  import { layer } from "../lib/layers.svelte";
 
   let {
     value = $bindable(),
@@ -111,23 +113,27 @@
     }
   }
 
+  layer(() => open, () => hide(false));
   $effect(() => {
     if (!open) return;
     const outside = (e: MouseEvent) => {
+      if (isPhone()) return; // the shade below takes that tap, so it does not hit what lies under it
       const t = e.target as Node;
       if (!menu?.contains(t) && !trigger?.contains(t)) hide(false);
     };
     // the page moved under the menu: close rather than float in the wrong place
-    const away = (e: Event) => { if (!menu?.contains(e.target as Node)) hide(false); };
+    const away = (e: Event) => { if (!menu?.contains(e.target as Node)) moved(); };
     const blur = () => hide(false);
+    // on a phone the tap that opened it also puts the keyboard away, which moves everything: stay with the field
+    const moved = () => (isPhone() ? place() : hide(false));
     window.addEventListener("mousedown", outside, true);
     window.addEventListener("scroll", away, true);
-    window.addEventListener("resize", blur);
+    window.addEventListener("resize", moved);
     window.addEventListener("blur", blur);
     return () => {
       window.removeEventListener("mousedown", outside, true);
       window.removeEventListener("scroll", away, true);
-      window.removeEventListener("resize", blur);
+      window.removeEventListener("resize", moved);
       window.removeEventListener("blur", blur);
     };
   });
@@ -157,6 +163,10 @@
 </button>
 
 {#if open}
+  {#if isPhone()}
+    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+    <div class="sel-shade" use:portal onclick={() => hide(false)}></div>
+  {/if}
   <div
     bind:this={menu}
     use:portal
@@ -212,6 +222,7 @@
     font-family: var(--font-ui); max-width: min(420px, calc(100vw - 16px));
     animation: selIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
   }
+  .sel-shade { position: fixed; inset: 0; z-index: 1999; background: rgba(0, 0, 0, 0.32); }
   .sel-menu.up { animation-name: selUp; }
   @keyframes selIn { from { opacity: 0; transform: translateY(-4px); } }
   @keyframes selUp { from { opacity: 0; transform: translateY(4px); } }

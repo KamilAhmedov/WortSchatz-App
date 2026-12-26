@@ -4,6 +4,7 @@
   import { fade, fly } from "svelte/transition";
   import { app, go, openEditor, type Route } from "../lib/store.svelte";
   import { t } from "../lib/i18n/index.svelte";
+  import { closeTop, layer, layers } from "../lib/layers.svelte";
   import SyncStatus from "./SyncStatus.svelte";
 
   let more = $state(false);
@@ -13,31 +14,32 @@
     { id: "practice", icon: Dumbbell }, { id: "story", icon: Feather }, { id: "stats", icon: ChartColumn }, { id: "settings", icon: Settings },
   ] as const;
 
-  // the phone's "back" gesture closes what is open or goes to the first page, instead of leaving the app
-  let depth = $state(0);
-  const open = $derived(more || app.assistantOpen || app.paletteOpen || app.editor.open || app.route !== "today");
+  layer(() => more, () => (more = false));
+
+  /* The phone's "back" gesture closes what is open or goes to the first page, instead of leaving the
+     app. For that there is one extra step in the browser's history while something can be closed. */
+  const open = $derived(layers.n > 0 || app.route !== "today");
+  let step = $state(false), undoing = $state(false);
   $effect(() => {
-    if (open && !depth) { history.pushState({ ws: 1 }, ""); depth = 1; }
+    if (undoing) return;
+    if (open && !step) { history.pushState({ ws: 1 }, ""); step = true; }
+    else if (!open && step) { undoing = true; step = false; history.back(); } // closed another way: the step is not needed any more
   });
   function back() {
-    depth = 0;
-    if (more) more = false;
-    else if (app.confirmReq) { const r = app.confirmReq; app.confirmReq = null; r.resolve(false); }
-    else if (app.paletteOpen) app.paletteOpen = false;
-    else if (app.editor.open) document.querySelector<HTMLElement>(".backdrop .head .icon-btn")?.click();
-    else if (app.importOpen || app.exportReq.open) document.querySelector<HTMLElement>(".backdrop .head .icon-btn")?.click();
-    else if (app.assistantOpen) app.assistantOpen = false;
-    else if (document.querySelector(".detail.open")) document.querySelector<HTMLElement>(".detail .d-close")?.click();
-    else if (app.route !== "today") go("today");
-    // still something open: the next "back" has to come here too
-    setTimeout(() => { if (open && !depth) { history.pushState({ ws: 1 }, ""); depth = 1; } }, 0);
+    if (undoing) { undoing = false; return; }
+    step = false; // the effect above adds a new one if there is still something to close
+    if (!closeTop() && app.route !== "today") go("today");
   }
 
   function to(r: Route) {
     more = false;
     app.assistantOpen = false;
     // a second tap on the page's own button starts it afresh (top of the page, no word open)
-    if (app.route === r && r !== "review") app.navKey++;
+    // (not the review: the cards go on, only what lies over them is put away)
+    if (app.route === r) {
+      if (r === "review") while (closeTop());
+      else app.navKey++;
+    }
     go(r);
   }
 </script>

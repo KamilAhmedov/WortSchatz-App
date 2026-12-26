@@ -2,6 +2,7 @@
   import { ShieldCheck, Keyboard, ExternalLink } from "@lucide/svelte";
   import { api, inTauri } from "../../lib/api";
   import { t } from "../../lib/i18n/index.svelte";
+  import { platform } from "../../lib/platform";
 
   const SHORTCUTS: [string, string][] = [
     ["Ctrl K", "sc.palette"], ["Ctrl N", "sc.add"], ["Ctrl 1–6", "sc.nav"], ["Ctrl J", "sc.assistant"],
@@ -33,7 +34,7 @@
   </div>
 </div>
 
-<button class="btn" onclick={() => open("https://github.com/KamilAhmedov/WortSchatz-App")}><ExternalLink />{t("se.a.github")}</button>
+<button class="btn" onclick={() => open(platform.web ? "https://github.com/KamilAhmedov/WortSchatz" : "https://github.com/KamilAhmedov/WortSchatz-App")}><ExternalLink />{t("se.a.github")}</button>
 
 <style>
   .hero { display: flex; gap: 18px; align-items: flex-start; padding: 20px; margin-bottom: 22px; }

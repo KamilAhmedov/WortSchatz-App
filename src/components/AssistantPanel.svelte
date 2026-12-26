@@ -19,6 +19,7 @@
   import RolePlaySetup from "./assistant/RolePlaySetup.svelte";
   import { t, i18n, LANGS, catName } from "../lib/i18n/index.svelte";
   import { isPhone } from "../lib/platform";
+  import { layer } from "../lib/layers.svelte";
   import { askText, askJson, aiErrorText, taskRun, withFallback } from "../lib/ai";
   import { assistantSystem, quickTaskMessage, QUICK_TASKS, type QuickTask, type AddWordAction } from "../lib/prompts";
   import { listContext, readTools, runTools, readReply, hasActions, toolsPrompt, type EditAction, type OpenAction } from "../lib/assistant";
@@ -44,6 +45,8 @@
   let fit = $state<number>(QUICK_TASKS.length);
   let moreOpen = $state(false);
   const extra = $derived(QUICK_TASKS.slice(fit));
+  layer(() => true, () => (app.assistantOpen = false));
+  layer(() => moreOpen, () => (moreOpen = false));
   function layoutQuick() {
     if (!quickEl || !measureEl) return;
     const cs = getComputedStyle(quickEl);

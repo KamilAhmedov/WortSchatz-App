@@ -1,7 +1,8 @@
 <script lang="ts">
   import { Sparkles, LoaderCircle, TriangleAlert, WifiOff, KeyRound, Volume2, Check, Plus, RefreshCw } from "@lucide/svelte";
   import Modal from "./Modal.svelte";
-  import { app, addWord, closeEditor, updateWord, toast, toastError, setPrefs, openSettings } from "../lib/store.svelte";
+  import { app, addWord, closeEditor, updateWord, toast, toastError, setPrefs, openSettings, confirmDialog } from "../lib/store.svelte";
+  import { isPhone } from "../lib/platform";
   import { t, i18n, catName } from "../lib/i18n/index.svelte";
   import { aiErrorText, askJson, withFallback } from "../lib/ai";
   import { addWordPrompt, readAddWord, sentencePrompt, sentenceLevel, SENTENCE_LEVELS, MEANING_LANGS, meaningLang, type SentenceLevel } from "../lib/prompts";
@@ -168,12 +169,22 @@
       save(!editing && e.shiftKey);
     }
   }
+  // A thumb hits the edge of the page easily: what was typed is not thrown away without asking.
+  const content = () => JSON.stringify([word, article, translation, sentence, grammarInfo, category]);
+  const untouched = content();
+  async function leave() {
+    if (isPhone() && content() !== untouched && !saving) {
+      const ok = await confirmDialog({ title: t("web.discard.title"), text: t("web.discard.text"), ok: t("web.discard.ok"), danger: true });
+      if (!ok) return;
+    }
+    closeEditor();
+  }
   function openDup(w: Word) {
     app.editor = { open: true, word: w, draft: null };
   }
 </script>
 
-<Modal title={editing ? t("ed.editTitle") : t("ed.addTitle")} width={460} side onclose={closeEditor}>
+<Modal title={editing ? t("ed.editTitle") : t("ed.addTitle")} width={460} side onclose={leave}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="form" class:shake onkeydown={keys}>
     <div class="field">
@@ -274,7 +285,7 @@
   </div>
 
   {#snippet footer()}
-    <button class="btn btn-ghost" onclick={closeEditor}>{t("common.cancel")}</button>
+    <button class="btn btn-ghost" onclick={leave}>{t("common.cancel")}</button>
     <span class="grow"></span>
     {#if !editing}
       <button class="btn" onclick={() => save(true)} disabled={saving} data-tip="Ctrl+Shift+Enter" data-tip-pos="top">{t("ed.saveNext")}</button>

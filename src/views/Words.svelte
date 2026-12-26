@@ -7,6 +7,7 @@
   import { isDue, isLearned, isNew, learnPercent } from "../lib/srs";
   import { fullWord, lastSeen, localDay } from "../lib/util";
   import { isPhone } from "../lib/platform";
+  import { layer } from "../lib/layers.svelte";
   import { speak } from "../lib/speech";
   import type { Article, Word } from "../lib/types";
   import Select from "../components/Select.svelte";
@@ -95,6 +96,8 @@
   }
 
   function clickRow(e: MouseEvent, w: Word) {
+    if (held) { held = false; return; } // the finger that ticked it goes up
+    if (isPhone() && selected.size) { toggle(w.id); return; }
     if (e.ctrlKey) {
       toggle(w.id);
       anchor = w.id;
@@ -110,6 +113,26 @@
     }
     activeId = w.id;
   }
+  /* Phone: holding a word ticks it, and while words are ticked a tap ticks the next one.
+     "Back" first unticks, then closes the word that is open. */
+  let hold: ReturnType<typeof setTimeout> | undefined;
+  let held = false, downAt = { x: 0, y: 0 };
+  function press(e: PointerEvent, w: Word) {
+    clearTimeout(hold);
+    held = false;
+    if (!isPhone() || e.button) return;
+    downAt = { x: e.clientX, y: e.clientY };
+    hold = setTimeout(() => { held = true; toggle(w.id); navigator.vibrate?.(12); }, 430);
+  }
+  function moved(e: PointerEvent) {
+    if (Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 10) clearTimeout(hold);
+  }
+  function release() { clearTimeout(hold); }
+  layer(() => isPhone() && selected.size > 0, () => (selected = new Set()));
+  layer(() => isPhone() && !!active, () => (activeId = null));
+  layer(() => bulkCat, () => (bulkCat = false));
+  layer(() => !!menu, () => (menu = null));
+
   function toggle(id: string) {
     const s = new Set(selected);
     if (s.has(id)) s.delete(id);
@@ -274,6 +297,7 @@
         <div class="catwrap">
           <button class="btn btn-sm" data-tip={t("w.sel.category")} onclick={(e) => { e.stopPropagation(); bulkCat = !bulkCat; }}><Tags /><span class="lbl">{t("w.sel.category")}</span><ChevronDown /></button>
           {#if bulkCat}
+            {#if isPhone()}<div class="page-shade over"></div>{/if}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class="dd anim-pop" onclick={(e) => e.stopPropagation()}>
@@ -324,8 +348,9 @@
                 class="tr row-i" class:active={activeId === w.id} class:picked={selected.has(w.id)}
                 style="top:{(start + k) * ROW}px;height:{ROW}px"
                 onclick={(e) => clickRow(e, w)}
-                ondblclick={() => openEditor(w)}
-                oncontextmenu={(e) => { e.preventDefault(); activeId = w.id; menu = { x: e.clientX, y: e.clientY, id: w.id }; }}
+                ondblclick={() => !isPhone() && openEditor(w)}
+                onpointerdown={(e) => press(e, w)} onpointermove={moved} onpointerup={release} onpointercancel={release}
+                oncontextmenu={(e) => { e.preventDefault(); if (isPhone()) return; activeId = w.id; menu = { x: e.clientX, y: e.clientY, id: w.id }; }}
               >
                 <span class="c-chk"><button class="chk" class:on={selected.has(w.id)} onclick={(e) => { e.stopPropagation(); toggle(w.id); anchor = w.id; }} aria-label="✓"><Check /></button></span>
                 <span class="c-art"><span class="art {w.article}">{w.article === "none" ? "—" : w.article}</span></span>
@@ -344,6 +369,10 @@
     <div class="foot hint">{t("w.keys")}</div>
   </div>
 
+  {#if active && isPhone()}
+    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+    <div class="page-shade" onclick={() => (activeId = null)}></div>
+  {/if}
   <aside class="detail" class:open={!!active}>
     <button class="icon-btn d-close" aria-label={t("common.close")} onclick={() => (activeId = null)}><X /></button>
     {#if active}

@@ -95,9 +95,28 @@ html.phone #app .review .block p { font-size: 14.5px; }
 html.phone #app .review .grades { gap: 7px; min-height: 66px; flex-shrink: 0; position: sticky; bottom: 0; background: var(--bg-surface); }
 html.phone #app .review .grade { height: 66px; min-width: 0; }
 html.phone #app .review .grades .show { width: 100%; height: 56px; font-size: 16px; }
-html.phone #app .review .queue { position: absolute; inset: 0 0 0 auto; width: min(320px, 88%); z-index: 40; box-shadow: -14px 0 36px rgba(0, 0, 0, 0.4); }
+html.phone #app .review { position: relative; }
+html.phone #app .review .queue {
+  position: absolute; inset: auto 0 0 0; width: auto; max-height: 82%; z-index: 55; border: none; border-top: 1px solid var(--border-strong); border-radius: 18px 18px 0 0;
+  background: var(--bg-elevated); box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.45); animation: sheetUp 0.2s var(--ease);
+}
+html.phone #app .review .qh { padding: 16px 8px 4px 16px; }
+html.phone #app .review .ql { min-height: 0; padding-bottom: 12px; }
 html.phone #app .review .qi { height: 44px; font-size: 14px; }
 html.phone #app .review .finish { padding: 24px 0; }
+
+/* what lies under an open sheet: grey, and a tap on it only closes the sheet */
+html.phone .page-shade { position: fixed; inset: 0; z-index: 52; background: rgba(0, 0, 0, 0.5); animation: shadeIn 0.15s linear; }
+html.phone .page-shade.over { z-index: 57; }
+@keyframes shadeIn { from { opacity: 0; } }
+/* iPhones only send a tap to parts that look tappable */
+html.phone :is(.page-shade, .sel-shade, .sel-menu .o, .backdrop, .row-i, article mark) { cursor: pointer; }
+/* the small bar that says "pull me down" */
+html.phone #app :is(.review .queue, .words .detail.open, .backdrop .modal:has(> .head))::before, html.phone .web-root .sheet::before {
+  content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border-strong); z-index: 3;
+}
+html.phone #app .backdrop .modal { position: relative; }
+html.phone #app .row-i { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* words */
 html.phone #app .words { position: relative; }
@@ -122,7 +141,7 @@ html.phone #app .words .chk { width: 22px; height: 22px; border-radius: 6px; pos
 html.phone #app .words .chk::after { content: ""; position: absolute; inset: -12px -9px; }
 html.phone #app .words .detail { display: none; }
 html.phone #app .words .detail.open {
-  display: flex; flex-direction: column; position: absolute; inset: auto 0 0 0; width: auto; max-height: 82%; z-index: 45; border: none; border-top: 1px solid var(--border-strong);
+  display: flex; flex-direction: column; position: absolute; inset: auto 0 0 0; width: auto; max-height: 82%; z-index: 55; border: none; border-top: 1px solid var(--border-strong);
   border-radius: 18px 18px 0 0; background: var(--bg-elevated); box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.45); animation: sheetUp 0.2s var(--ease);
 }
 @keyframes sheetUp { from { transform: translateY(30%); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -130,7 +149,7 @@ html.phone #app .words .d-close { display: inline-flex; flex: none; position: st
 html.phone #app .words .d-in { padding: 18px 16px 22px; }
 html.phone #app .words .d-head { padding-right: 44px; }
 html.phone #app .words .ctx button { height: 44px; font-size: 14.5px; }
-html.phone #app .words .dd { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; max-height: 60%; }
+html.phone #app .words .dd { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(68px + env(safe-area-inset-bottom)); max-height: 60vh; z-index: 58; }
 html.phone #app .words .dd button { height: 44px; font-size: 14.5px; }
 
 /* practice */
@@ -183,6 +202,7 @@ html.phone #app .backdrop:has(.pal) { align-items: flex-start; padding: calc(8px
 html.phone #app .pal { width: 100%; max-height: calc(100% - 16px - env(safe-area-inset-bottom)); }
 html.phone #app .pal .list { max-height: none; flex: 1; min-height: 0; }
 html.phone #app .pal .it { height: 46px; flex-shrink: 0; }
+html.phone #app .pal .top { padding-right: 5px; }
 html.phone #app .pal .foot, html.phone #app .fb.hint { display: none; }
 
 /* choice lists (they are drawn outside #app) */
@@ -203,9 +223,11 @@ html.phone #app .backdrop .foot { padding-bottom: max(12px, env(safe-area-inset-
 html.phone.typing #app .backdrop .foot { padding-bottom: 10px; }
 html.phone #app .backdrop .foot .btn { flex: 1; }
 html.phone #app .backdrop .foot .hint { flex-basis: 100%; }
-html.phone #app .toasts { bottom: calc(68px + env(safe-area-inset-bottom)); left: 12px; right: 12px; align-items: stretch; }
-html.phone #app .toast { max-width: none; min-width: 0; }
-html.phone.typing #app .toasts { bottom: 12px; }
+/* at the top: below are the four answers, the buttons of the dialogs and the keyboard */
+html.phone #app .toasts { top: calc(var(--titlebar-h) + env(safe-area-inset-top) + 6px); bottom: auto; left: 12px; right: 12px; align-items: stretch; }
+html.phone #app .toast { max-width: none; min-width: 0; align-items: center; padding: 3px 3px 3px 13px; }
+html.phone #app .toast > svg { margin-top: 0; flex-shrink: 0; }
+html.phone #app .toast .x { margin: 0; }
 @media print { html.web body { position: static; height: auto; } html.web .web-root .phonebar { display: none !important; } html.web #app { height: auto; } }
 
 /* the narrowest phones (320 px) and the longest languages: rows may take a second line */
@@ -221,6 +243,14 @@ html.phone #app .settings .pick .sel-trigger { min-width: 0; width: 100%; }
 /* a phone held sideways: height is what is missing */
 @media (max-height: 500px) {
   html.phone { --titlebar-h: 42px; }
+  /* the list needs the room: search and filters in one row, no page title */
+  html.phone #app .words .head { display: none; }
+  html.phone #app .words .main-col { padding-top: 6px; }
+  html.phone #app .words .toolbar { flex-wrap: nowrap; margin-bottom: 4px; }
+  html.phone #app .words .toolbar .search { width: auto; flex: 1.4 1 0; min-width: 0; }
+  html.phone #app .words .toolbar .fsel { flex: 1 1 0; min-width: 0; }
+  html.phone #app .words .toolbar > .grow { display: none; }
+  html.phone #app .words .toolbar > .btn { padding: 0 10px; font-size: 0; }
   html.phone #app .review .top { padding: 4px 6px 4px 12px; flex-wrap: nowrap; }
   html.phone #app .review .top .prog { order: 0; flex: 1; }
   html.phone #app .review .flash { min-height: 130px; }

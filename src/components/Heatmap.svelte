@@ -39,10 +39,13 @@
   function show(e: MouseEvent, c: { day: string; n: number; future?: boolean }) {
     if (c.future) return;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    tip = { x: r.left + r.width / 2, y: r.top, text: `${fmtDate(c.day + "T12:00:00")} · ${c.n}` };
+    // near the edge of a phone the label would stick out
+    tip = { x: Math.max(74, Math.min(innerWidth - 74, r.left + r.width / 2)), y: r.top, text: `${fmtDate(c.day + "T12:00:00")} · ${c.n}` };
   }
   const level = (n: number) => (n === 0 ? 0 : n <= max * 0.25 ? 1 : n <= max * 0.5 ? 2 : n <= max * 0.75 ? 3 : 4);
 </script>
+
+<svelte:window onscrollcapture={() => (tip = null)} />
 
 <div class="heat">
   <div class="wrap">

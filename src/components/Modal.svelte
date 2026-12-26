@@ -1,6 +1,7 @@
 <script lang="ts">
   import { X } from "@lucide/svelte";
   import { isPhone } from "../lib/platform";
+  import { layer } from "../lib/layers.svelte";
   import type { Snippet } from "svelte";
   import { fade, fly, scale } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
@@ -31,6 +32,7 @@
   const enter = (node: Element) => (side ? fly(node, { x: 32, duration: 200, easing: cubicOut, opacity: 0 }) : scale(node, { start: 0.97, duration: 170 }));
 
   let box: HTMLDivElement;
+  layer(() => true, () => { if (dismissable) onclose(); });
 
   function key(e: KeyboardEvent) {
     if (e.key === "Escape" && dismissable) {
