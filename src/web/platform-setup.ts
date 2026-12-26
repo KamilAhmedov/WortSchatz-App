@@ -27,6 +27,7 @@ export function setupScreen() {
   const vv = window.visualViewport;
   let full = 0;
   const size = () => {
+    layout();
     const zoom = Number((document.body.style as CSSStyleDeclaration & { zoom: string }).zoom) || 1;
     // while the user has zoomed in with two fingers the size must not follow
     if (vv && vv.scale > 1.05) return;
