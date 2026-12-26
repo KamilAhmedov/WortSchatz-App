@@ -5,7 +5,7 @@
   import { tick } from "svelte";
   import AiGate from "./AiGate.svelte";
   import Select from "./Select.svelte";
-  import { app, addWord, addedToast, openEditor, toast, toastError, updateWord, go } from "../lib/store.svelte";
+  import { copyText, app, addWord, addedToast, openEditor, toast, toastError, updateWord, go } from "../lib/store.svelte";
   import { chat, push, byId, type Msg } from "../lib/chat.svelte";
   import {
     harvestPrompt, readHarvest, HARVEST_MAX_CHARS, fixPrompt, readFix, roleplaySystem, roleplayWords, readRoleplay, ROLEPLAY_OPEN, RP_HISTORY,
@@ -386,8 +386,8 @@
     return parts.join(" · ");
   }
 
-  function copy(m: Msg) {
-    navigator.clipboard.writeText(m.text).catch(() => {});
+  async function copy(m: Msg) {
+    if (!(await copyText(m.text, false))) return;
     copied = m.id;
     setTimeout(() => (copied = null), 1400);
   }

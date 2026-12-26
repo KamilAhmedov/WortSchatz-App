@@ -3,7 +3,7 @@
   import { onMount } from "svelte";
   import AiGate from "../components/AiGate.svelte";
   import Select from "../components/Select.svelte";
-  import { app, confirmDialog, dismissToast, setPrefs, toast, toastError } from "../lib/store.svelte";
+  import { copyText, app, confirmDialog, dismissToast, setPrefs, toast, toastError } from "../lib/store.svelte";
   import { t, i18n, fmtDateTime } from "../lib/i18n/index.svelte";
   import { api } from "../lib/api";
   import { aiErrorText, askJson, withFallback } from "../lib/ai";
@@ -216,7 +216,7 @@
               <span class="grow"></span>
               <button class="btn btn-sm" class:btn-soft={reading} onclick={read}>{#if reading}<Square />{t("st.stop")}{:else}<Volume2 />{t("st.read")}{/if}</button>
               <button class="btn btn-sm" class:btn-soft={showTr} onclick={() => (showTr = !showTr)}><Languages />{showTr ? t("st.hideTr") : t("st.showTr")}</button>
-              <button class="btn btn-sm btn-icon" data-tip={t("st.copy")} onclick={() => navigator.clipboard.writeText(`${current?.data.title}\n\n${current?.data.story}`).then(() => toast(t("common.copied"), "info"))}><Copy /></button>
+              <button class="btn btn-sm btn-icon" data-tip={t("st.copy")} onclick={() => copyText(`${current?.data.title}\n\n${current?.data.story}`)}><Copy /></button>
             </div>
             <h1 class="selectable">{current.data.title}</h1>
             <div class="text" class:split={showTr}>

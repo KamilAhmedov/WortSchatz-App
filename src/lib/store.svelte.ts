@@ -125,6 +125,18 @@ export function toastError(e: unknown) {
   toast(t("common.error", { e: errText(e) }), "bad");
 }
 
+/** Copies a text; when the system refuses it says so instead of claiming it was copied. */
+export async function copyText(text: string, say = true): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    if (say) toast(t("common.copied"), "info");
+    return true;
+  } catch (e) {
+    toastError(e);
+    return false;
+  }
+}
+
 export function confirmDialog(req: Omit<ConfirmReq, "resolve">): Promise<boolean> {
   return new Promise((resolve) => {
     app.confirmReq = { ...req, resolve };

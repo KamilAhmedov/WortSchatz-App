@@ -26,7 +26,7 @@
   let loadingModels = $state(false);
 
   const keyState = (s: Svc) => app.keys.find((k) => k.service === s);
-  const open = (u: string) => (inTauri ? api.openUrl(u) : window.open(u, "_blank"));
+  const open = (u: string) => (inTauri ? api.openUrl(u) : void window.open(u, "_blank", "noopener"));
 
   async function save(s: Svc) {
     const v = (drafts[s] ?? "").trim();

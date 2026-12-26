@@ -2,7 +2,7 @@
   import { Folder, Database, FileCog, KeyRound, Archive, AppWindow, HardDrive, FolderOpen, Copy, Upload, Download, RotateCcw, Trash2, Plus, LoaderCircle, TriangleAlert } from "@lucide/svelte";
   import type { Component } from "svelte";
   import { onMount } from "svelte";
-  import { app, confirmDialog, openExport, reloadAll, reloadInfo, reloadPrefs, setPrefs, toast, toastError } from "../../lib/store.svelte";
+  import { copyText, app, confirmDialog, openExport, reloadAll, reloadInfo, reloadPrefs, setPrefs, toast, toastError } from "../../lib/store.svelte";
   import { api } from "../../lib/api";
   import { t, fmtDateTime } from "../../lib/i18n/index.svelte";
   import { formatBytes } from "../../lib/util";
@@ -36,7 +36,7 @@
     { icon: HardDrive, key: "se.d.cache", path: info.webviewDir },
   ] : []);
 
-  const copy = (p: string) => navigator.clipboard.writeText(p).then(() => toast(t("common.copied"), "info"));
+  const copy = (p: string) => copyText(p);
   const reveal = (p: string) => api.openPath(p).catch(toastError);
 
   async function backupNow() {

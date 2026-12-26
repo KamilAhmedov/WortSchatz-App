@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Search, X, Plus, Upload, Download, Pencil, Trash2, Volume2, Copy, Tags, GraduationCap, RotateCcw, CalendarClock, ChevronDown, SearchX, BookOpen, Check, Rows3, Rows2, Info, BotMessageSquare } from "@lucide/svelte";
   import { onMount, tick } from "svelte";
-  import { app, deleteWords, openEditor, askAssistant, openExport, updateWord, updateWords, confirmDialog, toast, toastError, setPrefs } from "../lib/store.svelte";
+  import { copyText, app, deleteWords, openEditor, askAssistant, openExport, updateWord, updateWords, confirmDialog, toast, toastError, setPrefs } from "../lib/store.svelte";
   import { t, fmtNum, fmtDate, fmtDateTime, relDay, catName } from "../lib/i18n/index.svelte";
   import { searchWords, hasExactMatch } from "../lib/search";
   import { isDue, isLearned, isNew, learnPercent } from "../lib/srs";
@@ -204,7 +204,7 @@
   }
 
   function copyWord(w: Word) {
-    navigator.clipboard.writeText(`${fullWord(w)} — ${w.translation}`).then(() => toast(t("common.copied"), "info"));
+    copyText(`${fullWord(w)} — ${w.translation}`);
   }
 
   function keys(e: KeyboardEvent) {

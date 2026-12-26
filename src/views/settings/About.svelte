@@ -8,7 +8,7 @@
     ["Ctrl K", "sc.palette"], ["Ctrl N", "sc.add"], ["Ctrl 1–6", "sc.nav"], ["Ctrl J", "sc.assistant"],
     ["Ctrl B", "sc.sidebar"], ["Ctrl ,", "sc.settings"], ["Ctrl Shift L", "sc.theme"], ["Space · 1–4", "sc.review"],
   ];
-  const open = (u: string) => (inTauri ? api.openUrl(u) : window.open(u, "_blank"));
+  const open = (u: string) => (inTauri ? api.openUrl(u) : void window.open(u, "_blank", "noopener"));
 </script>
 
 <div class="hero card">

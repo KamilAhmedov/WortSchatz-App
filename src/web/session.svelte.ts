@@ -269,6 +269,12 @@ export async function signOut() {
   location.reload();
 }
 
+/** A lost phone: every other device has to sign in again. Returns false when the server was not reached. */
+export async function signOutOthers(): Promise<boolean> {
+  const { error } = await sb!.auth.signOut({ scope: "others" }).catch((error: unknown) => ({ error }));
+  return !error;
+}
+
 /** What the desktop app needs to find this server. Only public values; the password is never part of it. */
 export function connectionCode(): string {
   const b = btoa(JSON.stringify({ u: URL_, k: KEY }));

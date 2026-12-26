@@ -3,13 +3,14 @@
      green, then one short reason per mistake. The differences are worked out here, offline. */
   import { SpellCheck, Copy, Check, PartyPopper } from "@lucide/svelte";
   import { t } from "../../lib/i18n/index.svelte";
+  import { copyText } from "../../lib/store.svelte";
   import type { FixResult } from "../../lib/assistantModes";
 
   let { fix }: { fix: FixResult } = $props();
   let copied = $state(false);
 
-  function copy() {
-    navigator.clipboard.writeText(fix.corrected).catch(() => {});
+  async function copy() {
+    if (!(await copyText(fix.corrected, false))) return;
     copied = true;
     setTimeout(() => (copied = false), 1400);
   }

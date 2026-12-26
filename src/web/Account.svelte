@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { CircleUser, LogOut, Copy, Check, RefreshCw, Smartphone, Download, Share, SquarePlus, CloudAlert } from "@lucide/svelte";
+  import { CircleUser, LogOut, MonitorSmartphone, Copy, Check, RefreshCw, Smartphone, Download, Share, SquarePlus, CloudAlert } from "@lucide/svelte";
   import { confirmDialog, toast, toastError } from "../lib/store.svelte";
   import { t, fmtDateTime, fmtNum } from "../lib/i18n/index.svelte";
   import { forgetKeys } from "./backend";
-  import { connectionCode, flush, session, signOut, syncNow } from "./session.svelte";
+  import { connectionCode, flush, session, signOut, signOutOthers, syncNow } from "./session.svelte";
   import { install, installed, isIos } from "./platform-setup";
 
   let copied = $state(false);
@@ -32,6 +32,13 @@
     forgetKeys();
     await signOut();
   }
+  async function others() {
+    if (!(await confirmDialog({ title: t("web.acc.others"), text: t("web.acc.othersText"), ok: t("web.acc.others") }))) return;
+    leaving = true;
+    const ok = await signOutOthers();
+    leaving = false;
+    toast(t(ok ? "web.acc.othersDone" : "web.d.offline"), ok ? "ok" : "warn");
+  }
   async function now() {
     await syncNow();
     if (session.sync === "idle") toast(t("web.sync.ok"));
@@ -49,6 +56,10 @@
     <div class="srow">
       <div class="st"><strong>{t("web.sync.title")}</strong><span class="hint">{session.waiting ? t("web.sync.waiting", { n: fmtNum(session.waiting) }) : t("web.sync.text")}</span></div>
       <button class="btn" onclick={now} disabled={session.sync === "busy"}><RefreshCw class={session.sync === "busy" ? "spin" : ""} />{t("web.sync.now")}</button>
+    </div>
+    <div class="srow">
+      <div class="st"><strong>{t("web.acc.others")}</strong><span class="hint">{t("web.acc.othersText")}</span></div>
+      <button class="btn" onclick={others} disabled={leaving}><MonitorSmartphone />{t("web.acc.othersGo")}</button>
     </div>
     {#if session.sync === "error"}<div class="srow"><div class="alert bad"><CloudAlert /><span>{session.error}</span></div></div>{/if}
     {#if session.rejected}<div class="srow"><div class="alert warn"><CloudAlert /><span>{t("web.sync.rejected", { n: fmtNum(session.rejected) })}</span></div></div>{/if}

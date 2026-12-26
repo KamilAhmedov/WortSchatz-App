@@ -228,8 +228,8 @@
       <button class="icon-btn shuf" data-tip={t("rv.shuffle") + " · R"} aria-label={t("rv.shuffle")} disabled={busy || done || queue.length - index < 2} onclick={shuffle}>
         {#key spins}<span class="spin-once" class:go={spins > 0}><Shuffle /></span>{/key}
       </button>
-      <button class="icon-btn" data-tip={t("rv.undo") + " · Ctrl+Z"} disabled={!history.length || busy} onclick={undo}><Undo2 /></button>
-      <button class="icon-btn" class:on={showQueue} data-tour="queue-toggle" data-tip={t("rv.queue")} onclick={() => (showQueue = !showQueue)}>
+      <button class="icon-btn" data-tip={t("rv.undo") + " · Ctrl+Z"} aria-label={t("rv.undo")} disabled={!history.length || busy} onclick={undo}><Undo2 /></button>
+      <button class="icon-btn" class:on={showQueue} data-tour="queue-toggle" data-tip={t("rv.queue")} aria-label={t("rv.queue")} onclick={() => (showQueue = !showQueue)}>
         {#if showQueue}<PanelRightClose />{:else}<PanelRightOpen />{/if}
       </button>
     </div>

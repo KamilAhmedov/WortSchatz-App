@@ -7,6 +7,8 @@ self.addEventListener("install", (e) => {
   // a new version waits until the app is closed: the open page keeps its own files until then
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))));
 });
+// "Refresh" in the app: take over now
+self.addEventListener("message", (e) => { if (e.data === "ws-take-over") self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("ws-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });

@@ -94,15 +94,22 @@ function pickOpen(): Promise<string | null> {
   return new Promise((ok) => {
     const i = document.createElement("input");
     i.type = "file";
-    i.accept = ".xlsx,.xlsm,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    // Android greys out files whose kind is not named here, and it has several names for CSV
+    i.accept = ".xlsx,.xlsm,.csv,.tsv,.txt,text/csv,text/plain,text/comma-separated-values,application/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    // iPhones may forget an input that is not part of the page
+    i.style.display = "none";
+    document.querySelectorAll("input[data-pick]").forEach((x) => x.remove());
+    i.dataset.pick = "";
+    document.body.append(i);
     i.onchange = () => {
       const f = i.files?.[0];
+      i.remove();
       if (!f) return ok(null);
       picked.clear();
       picked.set(f.name, f);
       ok(f.name);
     };
-    i.oncancel = () => ok(null);
+    i.oncancel = () => { i.remove(); ok(null); };
     i.click();
   });
 }
