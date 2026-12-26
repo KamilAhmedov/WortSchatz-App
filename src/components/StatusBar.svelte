@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Wifi, WifiOff, HardDrive, Layers } from "@lucide/svelte";
   import { app, go, openSettings } from "../lib/store.svelte";
+  import { platform } from "../lib/platform";
   import { t, fmtNum } from "../lib/i18n/index.svelte";
 </script>
 
@@ -12,13 +13,18 @@
     {app.due.length ? t("sb.due", { n: fmtNum(app.due.length) }) : t("sb.noDue")}
   </button>
   <span class="grow"></span>
-  <button class="link" onclick={() => openSettings("data")}>
-    <HardDrive />{t("sb.local")}
-  </button>
+  {#if platform.status}<platform.status />{:else}
+    <button class="link" onclick={() => openSettings("data")}>
+      <HardDrive />{t("sb.local")}
+    </button>
+  {/if}
+  <!-- on the web the line before already says whether the server can be reached -->
+  {#if !platform.status}
   <span class="sep"></span>
   <span class="net" class:off={!app.online}>
     {#if app.online}<Wifi />{t("sb.online")}{:else}<WifiOff />{t("sb.offline")}{/if}
   </span>
+  {/if}
 </footer>
 
 <style>

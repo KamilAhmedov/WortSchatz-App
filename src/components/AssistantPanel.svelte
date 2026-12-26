@@ -18,6 +18,7 @@
   import FixCard from "./assistant/FixCard.svelte";
   import RolePlaySetup from "./assistant/RolePlaySetup.svelte";
   import { t, i18n, LANGS, catName } from "../lib/i18n/index.svelte";
+  import { isPhone } from "../lib/platform";
   import { askText, askJson, aiErrorText, taskRun, withFallback } from "../lib/ai";
   import { assistantSystem, quickTaskMessage, QUICK_TASKS, type QuickTask, type AddWordAction } from "../lib/prompts";
   import { listContext, readTools, runTools, readReply, hasActions, toolsPrompt, type EditAction, type OpenAction } from "../lib/assistant";
@@ -425,6 +426,11 @@
     inputEl.style.height = "auto";
     inputEl.style.height = Math.min(140, inputEl.scrollHeight) + "px";
   }
+
+  const placeholder = $derived.by(() => {
+    const p = pending === "text" ? t("hv.ph") : chat.rp ? t("rp.ph") : t("as.ph");
+    return isPhone() ? p.replace(/\s*\([^)]*\)$/, "") : p; // the keys in brackets mean nothing on a phone
+  });
 </script>
 
 <aside class="panel" data-tour="assistant-panel" transition:fly={{ x: 24, duration: 200 }}>
@@ -614,7 +620,7 @@
         </div>
       {/if}
       <div class="box">
-        <textarea bind:this={inputEl} bind:value={input} rows="1" placeholder={pending === "text" ? t("hv.ph") : chat.rp ? t("rp.ph") : t("as.ph")} onkeydown={key} oninput={typed}></textarea>
+        <textarea bind:this={inputEl} bind:value={input} rows="1" placeholder={placeholder} onkeydown={key} oninput={typed}></textarea>
         <button class="btn btn-primary btn-icon" onclick={() => send()} disabled={busy || !input.trim()} aria-label={t("as.send")}><Send /></button>
       </div>
     </div>

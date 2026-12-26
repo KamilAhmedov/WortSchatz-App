@@ -11,6 +11,8 @@ export default defineConfig({
   define: {
     // `tauri build` sets TAURI_ENV_PLATFORM: only the browser preview uses demo data
     __WS_DEMO__: JSON.stringify(!process.env.TAURI_ENV_PLATFORM),
+    __WS_WEB__: "false", // the web version has its own vite.web.config.ts
+    __WS_FAKE__: "false",
     __WS_VERSION__: JSON.stringify(appVersion),
   },
   server: {

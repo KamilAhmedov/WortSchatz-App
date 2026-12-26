@@ -8,6 +8,7 @@ import en from "./en";
 import de from "./de";
 import az from "./az";
 import ru from "./ru";
+import { platform } from "../platform";
 
 export type Lang = "tr" | "en" | "de" | "az" | "ru";
 export type { Key };
@@ -53,7 +54,7 @@ export const i18n = {
 
 export function t(key: Key | string, vars?: Record<string, string | number | null | undefined>): string {
   const d = DICTS[state.lang] as Record<string, string>;
-  let s = d[key] ?? (tr as Record<string, string>)[key] ?? key;
+  let s = platform.text[state.lang]?.[key] ?? d[key] ?? (tr as Record<string, string>)[key] ?? key;
   if (vars) {
     // "{n|слово|слова|слов}": the noun form that goes with the number (languages that need it)
     s = s.replace(/\{(\w+)\|([^{}]*)\}/g, (m, k: string, forms: string) => {

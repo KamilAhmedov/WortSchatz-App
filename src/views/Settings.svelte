@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { Settings2, GraduationCap, Sparkles, Volume2, Bell, HardDrive, Info } from "@lucide/svelte";
+  import { Settings2, GraduationCap, Sparkles, Volume2, Bell, HardDrive, Info, CircleUser } from "@lucide/svelte";
   import type { Component } from "svelte";
   import { app, type SettingsTab } from "../lib/store.svelte";
+  import { platform } from "../lib/platform";
   import { t } from "../lib/i18n/index.svelte";
   import General from "./settings/General.svelte";
   import Study from "./settings/Study.svelte";
@@ -11,7 +12,8 @@
   import Data from "./settings/Data.svelte";
   import About from "./settings/About.svelte";
 
-  const TABS: { id: SettingsTab; icon: Component }[] = [
+  const TABS = ([
+    ...(platform.account ? [{ id: "account", icon: CircleUser }] : []),
     { id: "general", icon: Settings2 },
     { id: "study", icon: GraduationCap },
     { id: "ai", icon: Sparkles },
@@ -19,7 +21,12 @@
     { id: "reminders", icon: Bell },
     { id: "data", icon: HardDrive },
     { id: "about", icon: Info },
-  ];
+  ] as { id: SettingsTab; icon: Component }[]).filter((x) => !platform.web || x.id !== "reminders");
+
+  // where the tabs are a sideways strip (phone), the open one is brought into view
+  $effect(() => {
+    document.querySelector(`[data-set-tab="${app.settingsTab}"]`)?.scrollIntoView({ block: "nearest", inline: "center" });
+  });
 </script>
 
 <div class="settings">
@@ -40,7 +47,8 @@
           {:else if app.settingsTab === "ai"}<Ai />
           {:else if app.settingsTab === "voice"}<Voice />
           {:else if app.settingsTab === "reminders"}<Reminders />
-          {:else if app.settingsTab === "data"}<Data />
+          {:else if app.settingsTab === "data"}{#if platform.data}<platform.data />{:else}<Data />{/if}
+          {:else if app.settingsTab === "account" && platform.account}<platform.account />
           {:else}<About />{/if}
         </div>
       {/key}

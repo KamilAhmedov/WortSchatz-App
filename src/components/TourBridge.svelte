@@ -3,6 +3,7 @@
   // window) and redraws its card when the language changes.
   import { onDestroy } from "svelte";
   import { app } from "../lib/store.svelte";
+  import { platform } from "../lib/platform";
   import { i18n } from "../lib/i18n/index.svelte";
   import { closeTour, maybeWelcome, redrawTour, setupTour } from "../lib/tour/index.svelte";
 
@@ -14,7 +15,7 @@
     setupTour();
   });
   $effect(() => {
-    if (!app.ready || app.welcomeOpen || offered) return;
+    if (!app.ready || app.welcomeOpen || offered || platform.web) return;
     offered = true;
     const id = setTimeout(() => maybeWelcome(), 900);
     return () => clearTimeout(id);

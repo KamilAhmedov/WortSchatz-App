@@ -9,6 +9,7 @@
   import { aiErrorText, askJson, withFallback } from "../lib/ai";
   import { GENRES, LENGTHS, LEVELS, MEANING_LANGS, STORY_MODES, meaningLang, pickStoryWords, storyPrompt, storySystem, type Genre, type Length, type Level, type StoryMode } from "../lib/prompts";
   import { shuffle, fullWord } from "../lib/util";
+  import { isPhone } from "../lib/platform";
   import { speak, stop } from "../lib/speech";
   import type { Story, StoryData, Word } from "../lib/types";
 
@@ -24,6 +25,9 @@
 
   let stories = $state<Story[]>([]);
   let current = $state<Story | null>(null);
+  let reader: HTMLElement | undefined = $state();
+  /** on a phone the story is below the settings: go to it */
+  const toReader = () => isPhone() && setTimeout(() => reader?.scrollIntoView({ behavior: "smooth" }), 60);
   let busy = $state(false);
   let error = $state("");
   let showTr = $state(false);
@@ -72,6 +76,7 @@
       const s = await api.storySave(data);
       stories = [s, ...stories].slice(0, 50);
       current = s;
+      toReader();
       showTr = false;
     } catch (e) {
       error = aiErrorText(e);
@@ -166,7 +171,7 @@
       <div class="label row"><History />{t("st.history")}</div>
       {#each stories as s (s.id)}
         <div class="hi" class:on={current?.id === s.id}>
-          <button class="ht" onclick={() => { current = s; showTr = false; stop(); reading = false; }}>
+          <button class="ht" onclick={() => { current = s; showTr = false; stop(); reading = false; toReader(); }}>
             <span class="ellipsis">{s.data.title}</span>
             <span class="hint">{s.data.level} · {fmtDateTime(s.createdAt)}</span>
           </button>
@@ -178,7 +183,7 @@
     </div>
   </aside>
 
-  <div class="reader">
+  <div class="reader" bind:this={reader}>
     <div class="rin">
       {#if error}<div class="alert bad anim-pop" style="margin-bottom:14px"><CircleAlert />{error}</div>{/if}
       {#if !current && !busy}

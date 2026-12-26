@@ -8,14 +8,13 @@ import type {
   Prefs, ReminderState, Reminders, StatDay, Story, StoryData, Word, WordInput,
 } from "./types";
 
-declare const __WS_DEMO__: boolean;
-
 type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 let invokeImpl: InvokeFn | null = null;
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (__WS_WEB__) return (await import("../web/backend")).webCall<T>(cmd, args);
   if (inTauri) {
     if (!invokeImpl) invokeImpl = (await import("@tauri-apps/api/core")).invoke as InvokeFn;
     return invokeImpl<T>(cmd, args);

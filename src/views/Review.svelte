@@ -5,6 +5,7 @@
   import { nextReview, previewIntervals, learnPercent, srsConfig, type Grade } from "../lib/srs";
   import { fullWord, localDay } from "../lib/util";
   import { speak } from "../lib/speech";
+  import { isPhone } from "../lib/platform";
   import type { Word } from "../lib/types";
 
   // the session is a snapshot of ids; the words themselves stay live (edits show up)
@@ -18,7 +19,7 @@
   /** Which way the card is turning: only a flip the user asked for is animated. */
   let turn = $state<"" | "to-back" | "to-front">("");
   let busy = $state(false);
-  let showQueue = $state(true);
+  let showQueue = $state(!isPhone());
   // every answer of the session (the undo list below keeps only the last 20)
   let answers = $state<{ id: string; hard: boolean }[]>([]);
   const hard = $derived(answers.filter((a) => a.hard).length);

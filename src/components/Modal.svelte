@@ -1,5 +1,6 @@
 <script lang="ts">
   import { X } from "@lucide/svelte";
+  import { isPhone } from "../lib/platform";
   import type { Snippet } from "svelte";
   import { fade, fly, scale } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
@@ -39,7 +40,8 @@
   }
   $effect(() => {
     // focus the first field (or the dialog itself) when it opens
-    const first = box?.querySelector<HTMLElement>("[autofocus], input:not([type=checkbox]):not([disabled]), textarea, select");
+    // (on a phone the keyboard would jump up and cover half of it: only where typing is the point)
+    const first = box?.querySelector<HTMLElement>(isPhone() ? "[autofocus]" : "[autofocus], input:not([type=checkbox]):not([disabled]), textarea, select");
     (first ?? box)?.focus();
   });
 </script>

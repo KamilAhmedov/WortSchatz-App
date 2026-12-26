@@ -9,11 +9,16 @@
     "build": "svelte-check --tsconfig ./tsconfig.json --threshold error && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "vitest run"
+    "test": "vitest run",
+    "web": "vite --config vite.web.config.ts",
+    "web:build": "vite build --config vite.web.config.ts",
+    "web:preview": "vite preview --config vite.web.config.ts"
   },
   "dependencies": {
     "@lucide/svelte": "^1.94.0",
-    "@tauri-apps/api": "^2.0.0"
+    "@supabase/supabase-js": "^2.121.0",
+    "@tauri-apps/api": "^2.0.0",
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

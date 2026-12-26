@@ -6,6 +6,7 @@
   import { searchWords, hasExactMatch } from "../lib/search";
   import { isDue, isLearned, isNew, learnPercent } from "../lib/srs";
   import { fullWord, lastSeen, localDay } from "../lib/util";
+  import { isPhone } from "../lib/platform";
   import { speak } from "../lib/speech";
   import type { Article, Word } from "../lib/types";
   import Select from "../components/Select.svelte";
@@ -31,7 +32,8 @@
   let searchEl: HTMLInputElement | undefined = $state();
 
   const compact = $derived((app.prefs.listDensity ?? "compact") === "compact");
-  const ROW = $derived(compact ? 34 : 44);
+  // a finger needs more room than a mouse
+  const ROW = $derived(isPhone() ? 56 : compact ? 34 : 44);
 
   const filtered = $derived.by(() => {
     const now = app.now;
@@ -342,7 +344,8 @@
     <div class="foot hint">{t("w.keys")}</div>
   </div>
 
-  <aside class="detail">
+  <aside class="detail" class:open={!!active}>
+    <button class="icon-btn d-close" aria-label={t("common.close")} onclick={() => (activeId = null)}><X /></button>
     {#if active}
       {#key active.id}
         <div class="d-in anim-pop">
@@ -474,6 +477,7 @@
   .compact .art { height: 19px; }
   .foot { padding: 7px 0; border-top: 1px solid var(--border); }
   .detail { width: 320px; flex-shrink: 0; border-left: 1px solid var(--border); background: var(--bg-sidebar); overflow-y: auto; scrollbar-gutter: stable; }
+  .d-close { display: none; }
   .d-in { padding: 20px 6px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
   .d-head { display: flex; align-items: center; gap: 10px; }
   .d-head h2 { font-family: var(--font-display); font-size: 24px; font-weight: 700; letter-spacing: -0.02em; word-break: break-word; }

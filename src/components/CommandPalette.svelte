@@ -7,6 +7,7 @@
   import { searchWords } from "../lib/search";
   import { fullWord } from "../lib/util";
   import { api } from "../lib/api";
+  import { isPhone } from "../lib/platform";
   import { resumeTour, startTour, tourInfo } from "../lib/tour/index.svelte";
 
   type Item = { id: string; icon: Component; label: string; hint?: string; group: string; run: () => void; art?: string };
@@ -108,7 +109,7 @@
         <button class="it" class:on={i === sel} onmousemove={() => (sel = i)} onclick={() => pick(it)}>
           {#if it.art}<span class="art {it.art}">{it.art === "none" ? "—" : it.art}</span>{:else}<span class="ic"><Icon /></span>{/if}
           <span class="lbl ellipsis">{it.label}</span>
-          {#if it.hint}<span class="h ellipsis">{it.hint}</span>{/if}
+          {#if it.hint && !(isPhone() && it.hint.startsWith("Ctrl"))}<span class="h ellipsis">{it.hint}</span>{/if}
           {#if i === sel}<CornerDownLeft class="enter" />{/if}
         </button>
       {:else}

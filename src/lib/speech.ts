@@ -5,6 +5,7 @@
  */
 import { api } from "./api";
 import { app, toast } from "./store.svelte";
+import { platform } from "./platform";
 import { t } from "./i18n/index.svelte";
 
 const DEFAULT_VOICE = "EXAVITQu4vr4xnSDxMaL";
@@ -15,6 +16,15 @@ let current: HTMLAudioElement | null = null;
 let turn = 0;
 let warnedFallback = false;
 let warnedNoVoice = false;
+
+/** Phones only play sound that a touch started. The web version therefore keeps one player and
+ *  wakes it with the first touch; after that it may also play what arrives a second later. */
+let player: HTMLAudioElement | null = null;
+export function unlockAudio() {
+  player = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
+  player.play().catch(() => {});
+  if ("speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+}
 
 function hasElevenKey() {
   return app.keys.some((k) => k.service === "elevenlabs" && k.set);
@@ -65,7 +75,7 @@ function halt() {
 }
 
 /** false = something newer took over while the voice was being fetched */
-async function eleven(text: string, my: number): Promise<boolean> {
+async function eleven(text: string, my: number, onEnd?: () => void): Promise<boolean> {
   let url = cache.get(text);
   if (!url) {
     const id = await pickVoice();
@@ -88,7 +98,11 @@ async function eleven(text: string, my: number): Promise<boolean> {
   }
   if (my !== turn) return false;
   halt();
-  current = new Audio(url);
+  if (platform.web && player) {
+    current = player;
+    current.src = url;
+  } else current = new Audio(url);
+  current.onended = onEnd ?? null;
   current.playbackRate = Math.min(1.2, Math.max(0.7, Number(app.prefs.speechRate) || 0.9) + 0.1);
   await current.play();
   return my === turn;
@@ -130,8 +144,7 @@ export async function speak(text: string, opts: { long?: boolean; onEnd?: () => 
   const wantEleven = mode === "elevenlabs" || (mode === "auto" && !opts.long);
   if (wantEleven && hasElevenKey() && app.online) {
     try {
-      if (!(await eleven(clean, my))) return;
-      if (opts.onEnd && current) current.addEventListener("ended", opts.onEnd, { once: true });
+      await eleven(clean, my, opts.onEnd);
       return;
     } catch (e) {
       if (my !== turn) return;

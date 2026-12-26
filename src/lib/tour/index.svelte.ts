@@ -2,6 +2,7 @@
  * Texts are under `tour.` in the dictionaries; every step lights up an element marked
  * with data-tour="…" (stable names, independent of styling). */
 import { app, go, openSettings, setPrefs, toast } from "../store.svelte";
+import { platform } from "../platform";
 import { t, LANGS, i18n, type Lang } from "../i18n/index.svelte";
 import {
   closeTour, initTour, maybeWelcome, redrawTour, resumeTour, shown, sleep, startTour, tourInfo, until,
@@ -129,7 +130,7 @@ export const STEPS: TourStep<Host>[] = [
   { id: "statsStrip", ch: "stats", target: [sel("stats-strip")], place: "bottom", prepare: () => page("stats", sel("stats-strip")) },
   { id: "heatmap", ch: "stats", target: [sel("stats-heat")], place: "top", prepare: () => page("stats", sel("stats-strip")) },
   // 8 · settings and safety
-  { id: "reminders", ch: "settings", target: [sel("settings-content")], mark: '[data-set-tab="reminders"]', place: "inside", prepare: () => settingsTab("reminders") },
+  { id: "reminders", ch: "settings", skip: () => platform.web, target: [sel("settings-content")], mark: '[data-set-tab="reminders"]', place: "inside", prepare: () => settingsTab("reminders") },
   { id: "data", ch: "settings", target: [sel("settings-content")], mark: '[data-set-tab="data"]', place: "inside", prepare: () => settingsTab("data") },
   { id: "theme", ch: "settings", target: [sel("theme")], place: "bottom" },
   { id: "statusbar", ch: "settings", target: [sel("statusbar")], place: "top" },
