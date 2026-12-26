@@ -10,7 +10,7 @@ import { fullWord, localDay, streak, todayStat } from "./util";
 import type { AppInfo, DailyStat, Highscore, KeyState, Prefs, Word, WordInput } from "./types";
 
 export type Route = "today" | "review" | "words" | "practice" | "story" | "stats" | "settings";
-export type SettingsTab = "general" | "study" | "ai" | "voice" | "reminders" | "data" | "account" | "about";
+export type SettingsTab = "general" | "study" | "ai" | "voice" | "reminders" | "data" | "sync" | "account" | "about";
 
 export interface Toast {
   id: number;

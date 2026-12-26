@@ -271,6 +271,11 @@ fn seal(path: &Path) -> Result<(), String> {
          DELETE FROM {SETTINGS_TABLE};"
     ))
     .map_err(|e| e.to_string())?;
+    // The state of the synchronisation belongs to the living database only. An old copy of it, brought
+    // back later, would send changes a second time; without it the app asks how to connect again.
+    if crate::sync::linked(&c) {
+        c.execute_batch(&format!("{} VACUUM;", crate::sync::CLEAR)).map_err(|e| e.to_string())?;
+    }
     c.execute(&format!("INSERT INTO {SETTINGS_TABLE} (json) VALUES (?1)"), [paths::read_prefs().to_string()])
         .map_err(|e| e.to_string())?;
     check(&c, false)
@@ -398,6 +403,7 @@ pub fn restore(conn: &mut Connection, from: &Path) -> Result<(), String> {
         .map_err(|e| format!("Yedek geri yüklenemedi: {e}"))?;
     let _ = conn.execute_batch(&format!("PRAGMA journal_mode = WAL; DROP TABLE IF EXISTS {SETTINGS_TABLE};"));
     crate::db::migrate(conn)?;
+    crate::sync::forget(conn)?;
     set_health(check(conn, false).err());
     if let Some(json) = settings {
         restore_prefs(&json);
@@ -591,7 +597,7 @@ pub fn open_at_start(path: &Path) -> Result<Connection, String> {
         return first;
     }
     drop(first);
-    let swapped = swap_in(path, Path::new(&b.path), &aside).and_then(|_| crate::db::open(path));
+    let swapped = swap_in(path, Path::new(&b.path), &aside).and_then(|_| crate::db::open(path)).and_then(|c| crate::sync::forget(&c).map(|_| c));
     match swapped {
         Ok(c) => {
             let _ = c.execute_batch(&format!("DROP TABLE IF EXISTS {SETTINGS_TABLE};"));

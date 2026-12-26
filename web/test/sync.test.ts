@@ -58,6 +58,14 @@ describe("two devices", () => {
     expect(waiting(a.s)).toBe(0);
   });
 
+  it("a word that was never reviewed has no review date anywhere", async () => {
+    const { a, b } = await pair();
+    a.add("Haus", "ev");
+    await settleBoth(a, b);
+    expect(b.find("Haus")[0].lastReview).toBeNull();
+    expect(a.find("Haus")[0].lastReview).toBeNull();
+  });
+
   it("adds up reviews made on both while offline and keeps the later schedule", async () => {
     const { a, b } = await pair();
     const w = a.add("gehen", "gitmek");

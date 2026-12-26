@@ -7,6 +7,7 @@ mod paths;
 mod pdf;
 #[cfg(windows)]
 mod setup;
+mod sync;
 mod transfer;
 
 use db::{Db, WordInput};
@@ -75,7 +76,7 @@ fn prefs_read() -> serde_json::Value {
 
 /// Merges `patch` into the preferences file (top-level keys).
 #[tauri::command]
-fn prefs_write(patch: serde_json::Value) -> Res<serde_json::Value> {
+fn prefs_write(db: State<Db>, patch: serde_json::Value) -> Res<serde_json::Value> {
     let mut p = paths::read_prefs_strict()?;
     if let (Some(obj), Some(add)) = (p.as_object_mut(), patch.as_object()) {
         for (k, v) in add {
@@ -86,6 +87,9 @@ fn prefs_write(patch: serde_json::Value) -> Res<serde_json::Value> {
         }
     }
     paths::write_prefs(&p)?;
+    if patch.get("srs").is_some() {
+        sync::srs_changed(&lock(&db));
+    }
     Ok(p)
 }
 
@@ -115,7 +119,8 @@ fn word_add(db: State<Db>, input: WordInput) -> Res<db::Word> {
 
 #[tauri::command]
 fn word_update(db: State<Db>, id: String, patch: WordInput) -> Res<db::Word> {
-    db::update_word(&lock(&db), &id, &patch)
+    let c = lock(&db);
+    db::update_word(&c, &sync::real_id(&c, id), &patch)
 }
 
 #[tauri::command]
@@ -124,7 +129,7 @@ fn words_update(db: State<Db>, ids: Vec<String>, patch: WordInput) -> Res<Vec<db
     let tx = c.transaction().map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for id in &ids {
-        out.push(db::update_word(&tx, id, &patch)?);
+        out.push(db::update_word(&tx, &sync::real_id(&tx, id.clone()), &patch)?);
     }
     tx.commit().map_err(|e| e.to_string())?;
     Ok(out)
@@ -132,22 +137,29 @@ fn words_update(db: State<Db>, ids: Vec<String>, patch: WordInput) -> Res<Vec<db
 
 #[tauri::command]
 fn words_delete(db: State<Db>, ids: Vec<String>) -> Res<usize> {
-    db::delete_words(&mut lock(&db), &ids)
+    let mut c = lock(&db);
+    let ids: Vec<String> = ids.into_iter().map(|id| sync::real_id(&c, id)).collect();
+    db::delete_words(&mut c, &ids)
 }
 
 #[tauri::command]
 fn word_review(db: State<Db>, id: String, patch: WordInput, failed: bool) -> Res<db::Word> {
-    db::review_word(&mut lock(&db), &id, &patch, failed)
+    let mut c = lock(&db);
+    let id = sync::real_id(&c, id);
+    db::review_word(&mut c, &id, &patch, failed)
 }
 
 #[tauri::command]
 fn word_review_undo(db: State<Db>, id: String, before: WordInput, day: String) -> Res<db::Word> {
-    db::undo_review(&mut lock(&db), &id, &before, &day)
+    let mut c = lock(&db);
+    let id = sync::real_id(&c, id);
+    db::undo_review(&mut c, &id, &before, &day)
 }
 
 #[tauri::command]
 fn word_bump_mistakes(db: State<Db>, id: String, delta: i64) -> Res<i64> {
-    db::bump_mistakes(&lock(&db), &id, delta)
+    let c = lock(&db);
+    db::bump_mistakes(&c, &sync::real_id(&c, id), delta)
 }
 
 /* ------------------------------------------------------------------ statistics */
@@ -502,6 +514,13 @@ pub fn run() {
             backup_restore,
             backup_delete,
             data_reset,
+            sync::sync_status,
+            sync::sync_code,
+            sync::sync_login,
+            sync::sync_logout,
+            sync::sync_rpc,
+            sync::sync_load,
+            sync::sync_save,
             #[cfg(windows)]
             reminders_get,
             #[cfg(windows)]

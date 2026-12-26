@@ -58,7 +58,8 @@ export function t(key: Key | string, vars?: Record<string, string | number | nul
   if (vars) {
     // "{n|слово|слова|слов}": the noun form that goes with the number (languages that need it)
     s = s.replace(/\{(\w+)\|([^{}]*)\}/g, (m, k: string, forms: string) => {
-      const n = Number(vars[k]);
+      // "2,015" and "2 015" (written for the reader) are numbers too
+      const n = typeof vars[k] === "string" && /\d/.test(vars[k]) ? Number(vars[k].replace(/\D/g, "")) : Number(vars[k]);
       if (!Number.isFinite(n)) return m;
       const f = forms.split("|");
       const cat = new Intl.PluralRules(LOCALES[state.lang]).select(n);

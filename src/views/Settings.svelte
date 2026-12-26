@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Settings2, GraduationCap, Sparkles, Volume2, Bell, HardDrive, Info, CircleUser } from "@lucide/svelte";
+  import { Settings2, GraduationCap, Sparkles, Volume2, Bell, HardDrive, Info, CircleUser, RefreshCw } from "@lucide/svelte";
   import type { Component } from "svelte";
   import { app, type SettingsTab } from "../lib/store.svelte";
   import { platform } from "../lib/platform";
@@ -10,6 +10,7 @@
   import Voice from "./settings/Voice.svelte";
   import Reminders from "./settings/Reminders.svelte";
   import Data from "./settings/Data.svelte";
+  import Sync from "./settings/Sync.svelte";
   import About from "./settings/About.svelte";
 
   const TABS = ([
@@ -20,6 +21,7 @@
     { id: "voice", icon: Volume2 },
     { id: "reminders", icon: Bell },
     { id: "data", icon: HardDrive },
+    ...(__WS_WEB__ ? [] : [{ id: "sync", icon: RefreshCw }]),
     { id: "about", icon: Info },
   ] as { id: SettingsTab; icon: Component }[]).filter((x) => !platform.web || x.id !== "reminders");
 
@@ -48,6 +50,7 @@
           {:else if app.settingsTab === "voice"}<Voice />
           {:else if app.settingsTab === "reminders"}<Reminders />
           {:else if app.settingsTab === "data"}{#if platform.data}<platform.data />{:else}<Data />{/if}
+          {:else if !__WS_WEB__ && app.settingsTab === "sync"}<Sync />
           {:else if app.settingsTab === "account" && platform.account}<platform.account />
           {:else}<About />{/if}
         </div>

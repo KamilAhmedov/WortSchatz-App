@@ -109,7 +109,7 @@ const canon = (v: unknown): string =>
 export function cleanText(s: string): string {
   return s.replace(/\u0000/g, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
 }
-const cleanRow = (w: Row): Row => ({
+export const cleanRow = (w: Row): Row => ({
   ...w,
   word: cleanText(w.word), translation: cleanText(w.translation), sentence: cleanText(w.sentence),
   grammarInfo: cleanText(w.grammarInfo), category: w.category.map(cleanText),
@@ -319,8 +319,10 @@ export function settle(s: State, req: Request, a: Answer): boolean {
     if (!same(l, next)) { s.stats.set(n.date, next); changed = true; }
   }
   for (const n of a.scores) {
-    const l = s.scores.get(n.mode);
-    const next = { mode: n.mode, bestScore: Math.max(n.bestScore, l?.bestScore ?? 0), bestCombo: Math.max(n.bestCombo, l?.bestCombo ?? 0) };
+    const l = s.scores.get(n.mode), b = s.baseScores.get(n.mode);
+    // only a record made here since then competes; otherwise the server's counts, also a lower one after a restore
+    const mine = (k: "bestScore" | "bestCombo") => (l && l[k] > (b?.[k] ?? 0) ? l[k] : 0);
+    const next = { mode: n.mode, bestScore: Math.max(n.bestScore, mine("bestScore")), bestCombo: Math.max(n.bestCombo, mine("bestCombo")) };
     s.baseScores.set(n.mode, { ...n });
     if (!same(l, next)) { s.scores.set(n.mode, next); changed = true; }
   }

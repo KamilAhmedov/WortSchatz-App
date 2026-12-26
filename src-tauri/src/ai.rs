@@ -16,7 +16,7 @@ pub const SERVICES: [&str; 3] = ["gemini", "groq", "elevenlabs"];
 /* ------------------------------------------------------------------ key storage */
 
 #[cfg(windows)]
-fn protect(data: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
+pub(crate) fn protect(data: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
     use windows::Win32::Foundation::{LocalFree, HLOCAL};
     use windows::Win32::Security::Cryptography::{
         CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
@@ -37,7 +37,7 @@ fn protect(data: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(windows))]
-fn protect(data: &[u8], _encrypt: bool) -> Result<Vec<u8>, String> {
+pub(crate) fn protect(data: &[u8], _encrypt: bool) -> Result<Vec<u8>, String> {
     Ok(data.to_vec())
 }
 

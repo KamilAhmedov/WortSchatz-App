@@ -22,6 +22,7 @@
   import Settings from "./views/Settings.svelte";
   import { app, boot, go, openEditor, setPrefs, toggleTheme, type Route } from "./lib/store.svelte";
   import { api, onEvent, win } from "./lib/api";
+  import { initSync } from "./lib/sync.svelte";
 
   const ROUTES: Route[] = ["today", "review", "words", "practice", "story", "stats"];
 
@@ -37,6 +38,7 @@
       requestAnimationFrame(() => win().then((w) => w && w.show().then(() => w.setFocus())));
       handleLink(await api.startupLink().catch(() => null));
       off = await onEvent<string>("open-link", handleLink);
+      if (!__WS_WEB__) await initSync();
     });
     return () => off?.();
   });

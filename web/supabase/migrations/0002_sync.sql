@@ -281,7 +281,8 @@ begin
   w.mistakes := greatest(0, coalesce((r->>'mistakes')::int, 0));
   w.reviews := greatest(0, coalesce((r->>'reviews')::int, 0));
   w.lapses := least(w.reviews, greatest(0, coalesce((r->>'lapses')::int, 0)));
-  w.last_review := least((r->>'lastReview')::timestamptz, now());
+  -- not least(x, now()) alone: that would give a word that was never reviewed today's date
+  w.last_review := case when r->>'lastReview' is not null then least((r->>'lastReview')::timestamptz, now()) end;
   w.created_at := coalesce((r->>'createdAt')::timestamptz, now());
   w.edited_at := ws_private.past(coalesce(r->>'editedAt', r->>'createdAt'));
   w.counted := coalesce((r->>'counted')::boolean, false);

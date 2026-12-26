@@ -130,6 +130,26 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), String> {
         )
         .map_err(|e| format!("Veritabanı güncellenemedi: {e}"))?;
     }
+    // 1.1.0: when the text of a word (not its schedule) was last changed. Triggers keep it, so no
+    // part of the app can forget it, and an older version working on the same file keeps it too.
+    let has_edited: bool = conn
+        .prepare("SELECT 1 FROM pragma_table_info('words') WHERE name = 'edited_at'")
+        .and_then(|mut st| st.exists([]))
+        .map_err(|e| e.to_string())?;
+    if !has_edited {
+        conn.execute_batch("BEGIN; ALTER TABLE words ADD COLUMN edited_at TEXT; UPDATE words SET edited_at = updated_at; COMMIT;")
+            .map_err(|e| format!("Veritabanı güncellenemedi: {e}"))?;
+    }
+    conn.execute_batch(
+        "CREATE TRIGGER IF NOT EXISTS words_added AFTER INSERT ON words WHEN NEW.edited_at IS NULL
+         BEGIN UPDATE words SET edited_at = NEW.updated_at WHERE id = NEW.id; END;
+         CREATE TRIGGER IF NOT EXISTS words_edited AFTER UPDATE OF word, article, translation, sentence, grammar_info, category ON words
+           WHEN NEW.edited_at IS OLD.edited_at AND (NEW.word IS NOT OLD.word OR NEW.article IS NOT OLD.article OR NEW.translation IS NOT OLD.translation
+             OR NEW.sentence IS NOT OLD.sentence OR NEW.grammar_info IS NOT OLD.grammar_info OR NEW.category IS NOT OLD.category)
+         BEGIN UPDATE words SET edited_at = NEW.updated_at WHERE id = NEW.id; END;",
+    )
+    .map_err(|e| format!("Veritabanı güncellenemedi: {e}"))?;
+    conn.execute_batch(crate::sync::TABLES).map_err(|e| format!("Veritabanı güncellenemedi: {e}"))?;
     conn.execute(
         "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema', ?1)",
         params![SCHEMA_VERSION.to_string()],
@@ -186,7 +206,7 @@ pub struct WordInput {
     pub created_at: Option<String>,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct DailyStat {
     pub date: String,
@@ -195,7 +215,7 @@ pub struct DailyStat {
     pub new_words: i64,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Highscore {
     pub mode: String,
@@ -294,7 +314,7 @@ fn clean_categories(c: &[String]) -> Vec<String> {
     out
 }
 
-fn row_to_word(r: &Row) -> rusqlite::Result<Word> {
+pub(crate) fn row_to_word(r: &Row) -> rusqlite::Result<Word> {
     let cat: String = r.get("category")?;
     Ok(Word {
         id: r.get("id")?,
@@ -318,7 +338,7 @@ fn row_to_word(r: &Row) -> rusqlite::Result<Word> {
     })
 }
 
-const SELECT_WORD: &str = "SELECT id, word, article, translation, sentence, grammar_info, category, repetition, interval, \
+pub(crate) const SELECT_WORD: &str = "SELECT id, word, article, translation, sentence, grammar_info, category, repetition, interval, \
      ease_factor, next_review, difficulty_level, mistakes, reviews, lapses, last_review, created_at, updated_at FROM words";
 
 /* ------------------------------------------------------------------ words */
@@ -461,6 +481,7 @@ pub fn delete_words(c: &mut Connection, ids: &[String]) -> Result<usize, String>
         let row: Option<(String, i64)> = tx
             .query_row("SELECT created_at, counted FROM words WHERE id = ?1", params![id], |r| Ok((r.get(0)?, r.get(1)?)))
             .ok();
+        crate::sync::bury(&tx, id)?;
         let removed = tx.execute("DELETE FROM words WHERE id = ?1", params![id]).map_err(|e| e.to_string())?;
         if removed > 0 && row.as_ref().is_some_and(|(c, n)| *n == 1 && local_day(c).as_deref() == Some(today.as_str())) {
             added_today += 1;
@@ -653,6 +674,7 @@ pub fn counts(c: &Connection) -> (i64, i64, i64) {
 
 /// Deletes all words, statistics, records and stories (after a backup was made).
 pub fn wipe(c: &Connection) -> Result<(), String> {
+    crate::sync::forget(c)?;
     c.execute_batch("DELETE FROM words; DELETE FROM daily_stats; DELETE FROM highscores; DELETE FROM stories; VACUUM;")
         .map_err(|e| e.to_string())
 }

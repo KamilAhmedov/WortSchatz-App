@@ -7,17 +7,30 @@ import type {
   AppInfo, BackupInfo, DailyStat, Highscore, ImportPreview, ImportResult, ImportRow, KeyState,
   Prefs, ReminderState, Reminders, StatDay, Story, StoryData, Word, WordInput,
 } from "./types";
+import type { Changes, Data } from "./sync-link";
 
 type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** The synchronisation is told about every change made here (and counts them, see sync.svelte.ts). */
+export const mutations = { n: 0, done: (_cmd: string) => {} };
+const CHANGES = /^(word_(add|update|review|review_undo|bump_mistakes)|words_(update|delete)|stats_bump|highscore_save|import_(commit|stats)|backup_restore|data_reset|prefs_write)$/;
 
 let invokeImpl: InvokeFn | null = null;
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (__WS_WEB__) return (await import("../web/backend")).webCall<T>(cmd, args);
   if (inTauri) {
     if (!invokeImpl) invokeImpl = (await import("@tauri-apps/api/core")).invoke as InvokeFn;
-    return invokeImpl<T>(cmd, args);
+    if (!CHANGES.test(cmd)) return invokeImpl<T>(cmd, args);
+    mutations.n++;
+    try {
+      return await invokeImpl<T>(cmd, args);
+    } finally {
+      mutations.n++;
+      // of the settings only the review frequency belongs to the account
+      if (cmd !== "prefs_write" || "srs" in ((args?.patch ?? {}) as object)) mutations.done(cmd);
+    }
   }
   if (__WS_DEMO__) return (await import("./demo")).demoCall<T>(cmd, args ?? {});
   throw new Error("Tauri yok: " + cmd);
@@ -72,6 +85,14 @@ export const api = {
   backupDelete: (path: string) => call<void>("backup_delete", { path }),
   dataHealth: () => call<string | null>("data_health"),
   dataReset: () => call<void>("data_reset"),
+
+  syncStatus: () => call<{ phase: "off" | "login" | "choose" | "on"; host: string; email: string; uid: string }>("sync_status"),
+  syncCode: (code: string) => call<string>("sync_code", { code }),
+  syncLogin: (code: string | null, email: string, password: string) => call<unknown>("sync_login", { code, email, password }),
+  syncLogout: () => call<void>("sync_logout"),
+  syncRpc: (name: string, body: string) => call<string>("sync_rpc", { name, body }),
+  syncLoad: (known: string | null) => call<{ rev: string; data: Data | null }>("sync_load", { known }),
+  syncSave: (known: string, changes: Changes, safety: boolean) => call<string>("sync_save", { known, changes, safety }),
 
   remindersGet: () => call<ReminderState>("reminders_get"),
   remindersSet: (settings: Reminders) => call<ReminderState>("reminders_set", { settings }),
