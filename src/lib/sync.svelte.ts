@@ -2,7 +2,7 @@
  * Synchronisation of the desktop app, off until the user sets it up in Settings. When on: at the start,
  * a moment after every change, when the window comes to the front and every two minutes.
  */
-import { api, inTauri, mutations } from "./api";
+import { api, inTauri, mutations, win } from "./api";
 import { app, reloadPrefs, reloadStats, reloadWords, toast } from "./store.svelte";
 import { t } from "./i18n/index.svelte";
 import { begin, Brake, compare, DesktopStore, peek, run, type Compared, type Tools, type Way } from "./sync-link";
@@ -153,10 +153,33 @@ export async function logout() {
   await refreshStatus();
 }
 
+/* ------------------------------------------------------------------ closing */
+
+const LAST = 4000;
+/**
+ * The window is closed right after the last answer: that answer would stay here until the next start,
+ * and the phone would ask the word again. The window goes away at once, the program ends when the rest
+ * is sent, at the latest after four seconds (the setup waits six for it).
+ */
+async function sendBeforeClosing() {
+  const w = await win();
+  await w?.onCloseRequested(async (e) => {
+    if (sync.phase !== "on" || !sync.waiting || !["idle", "busy"].includes(sync.state)) return;
+    e.preventDefault();
+    try {
+      await w.hide();
+      await Promise.race([syncNow(), new Promise((r) => setTimeout(r, LAST))]);
+      if (await w.isVisible()) return; // opened again meanwhile
+    } catch { /* closing is what counts */ }
+    await w.destroy();
+  });
+}
+
 /* ------------------------------------------------------------------ start */
 
 export async function initSync() {
   if (!inTauri) return;
+  void sendBeforeClosing().catch(() => {});
   mutations.done = (cmd) => {
     if (sync.phase === "off") return;
     if (cmd === "backup_restore" || cmd === "data_reset") {

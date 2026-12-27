@@ -77,6 +77,8 @@ fn prefs_read() -> serde_json::Value {
 /// Merges `patch` into the preferences file (top-level keys).
 #[tauri::command]
 fn prefs_write(db: State<Db>, patch: serde_json::Value) -> Res<serde_json::Value> {
+    // the synchronisation writes this file too (from another thread), always while it holds the database
+    let c = lock(&db);
     let mut p = paths::read_prefs_strict()?;
     if let (Some(obj), Some(add)) = (p.as_object_mut(), patch.as_object()) {
         for (k, v) in add {
@@ -88,7 +90,7 @@ fn prefs_write(db: State<Db>, patch: serde_json::Value) -> Res<serde_json::Value
     }
     paths::write_prefs(&p)?;
     if patch.get("srs").is_some() {
-        sync::srs_changed(&lock(&db));
+        sync::srs_changed(&c);
     }
     Ok(p)
 }
@@ -408,10 +410,13 @@ fn reminders_get() -> ReminderState {
 
 #[cfg(windows)]
 #[tauri::command]
-fn reminders_set(settings: notify::Reminders) -> Res<ReminderState> {
-    let mut p = paths::read_prefs_strict()?;
-    p["reminders"] = serde_json::to_value(&settings).map_err(|e| e.to_string())?;
-    paths::write_prefs(&p)?;
+fn reminders_set(db: State<Db>, settings: notify::Reminders) -> Res<ReminderState> {
+    {
+        let _one = lock(&db); // see prefs_write
+        let mut p = paths::read_prefs_strict()?;
+        p["reminders"] = serde_json::to_value(&settings).map_err(|e| e.to_string())?;
+        paths::write_prefs(&p)?;
+    }
     let installed = setup::is_installed_copy();
     if installed {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;

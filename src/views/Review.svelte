@@ -2,7 +2,7 @@
   import { Volume2, Pencil, Undo2, ListOrdered, PartyPopper, Dumbbell, House, Coffee, Plus, RotateCw, Frown, Brain, ThumbsUp, Zap, PanelRightClose, PanelRightOpen, Shuffle, Copy, Check, BotMessageSquare, X } from "@lucide/svelte";
   import { app, go, openEditor, askAssistant, reviewWord, undoReview, setPrefs, toast, toastError } from "../lib/store.svelte";
   import { t, relDay, fmtNum, catName } from "../lib/i18n/index.svelte";
-  import { nextReview, previewIntervals, learnPercent, srsConfig, type Grade } from "../lib/srs";
+  import { nextReview, previewIntervals, learnPercent, srsConfig, isDue, type Grade } from "../lib/srs";
   import { fullWord, localDay } from "../lib/util";
   import { speak } from "../lib/speech";
   import { isPhone } from "../lib/platform";
@@ -20,6 +20,8 @@
   /** Which way the card is turning: only a flip the user asked for is animated. */
   let turn = $state<"" | "to-back" | "to-front">("");
   let busy = $state(false);
+  /** the answer is stored, the next card comes in a moment */
+  let moving = $state(false);
   let showQueue = $state(!isPhone());
   // every answer of the session (the undo list below keeps only the last 20)
   let answers = $state<{ id: string; hard: boolean }[]>([]);
@@ -32,9 +34,16 @@
   const done = $derived(index >= queue.length);
   // on a phone the list lies over the card, on a wide screen it stands beside it
   layer(() => isPhone() && showQueue && !!queue.length && !done, () => (showQueue = false));
-  // a word deleted meanwhile (by the assistant, from another window…) leaves the session instead of a blank card
+  // a word deleted meanwhile, or already answered on another device, leaves the session. Words answered
+  // here stay: "Again" shows them once more at the end, and the one just answered is still on the screen.
   $effect(() => {
-    if (index < queue.length && !byId.has(queue[index])) queue = queue.filter((id, i) => i < index || byId.has(id));
+    if (busy || moving) return;
+    const mine = new Set(answers.map((a) => a.id));
+    const stays = (id: string) => { const w = byId.get(id); return !!w && (mine.has(id) || isDue(w, app.now)); };
+    if (queue.every((id, i) => i < index || stays(id))) return;
+    const shown = queue[index];
+    queue = queue.filter((id, i) => i < index || stays(id));
+    if (queue[index] !== shown) { turn = ""; flipped = false; } // never the next card with its answer up
   });
   // "nothing to review" is on the screen and a word becomes due (one was just added, or a new day began)
   $effect(() => {
@@ -104,10 +113,12 @@
       answers = [...answers, { id: card.id, hard: g <= 2 }];
       history = [...history.slice(-19), { before, index, requeued, day }];
       // the next card simply fades in, already on its front: no turning back of the old one
+      moving = true;
       setTimeout(() => {
         turn = "";
         flipped = false;
         index += 1;
+        moving = false;
       }, 90);
     } catch (e) {
       toastError(e);

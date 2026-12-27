@@ -163,6 +163,17 @@ html.phone #app .pr-inner .modes.ai p { padding-left: 0; }
 html.phone #app .pr-inner .modes.ai .meta { justify-content: flex-start; margin-top: auto; padding-top: 10px; }
 html.phone #app .setup { padding: 16px 14px; }
 html.phone #app .setup .seg { flex-wrap: wrap; }
+/* the end of a round: the ring above, the numbers two by two */
+html.phone #app .res .top { flex-direction: column; gap: 14px; padding: 22px 14px 16px; text-align: center; }
+html.phone #app .res .top > .grow { width: 100%; min-width: 0; }
+html.phone #app .res .top .label { display: block; text-align: center; }
+html.phone #app .res .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; text-align: left; }
+html.phone #app .res .mist { grid-template-columns: minmax(0, 1fr); }
+html.phone #app .res .mi { min-height: 40px; height: auto; font-size: 14px; }
+html.phone #app .res .mi b { overflow-wrap: anywhere; }
+html.phone #app .res .mi .icon-btn { width: 38px; height: 38px; flex-shrink: 0; }
+html.phone #app .res > .row { flex-wrap: wrap; }
+html.phone #app .res > .row .btn { flex: 1 1 auto; justify-content: center; }
 
 /* story: settings on top, the story below, one scroll for both */
 html.phone #app .story { flex-direction: column; overflow-y: auto; }

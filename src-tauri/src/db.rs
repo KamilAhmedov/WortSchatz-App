@@ -303,9 +303,10 @@ fn clean_article(a: &str) -> String {
 fn clean_categories(c: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for x in c {
-        let t = x.trim();
-        if !t.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(t)) {
-            out.push(t.chars().take(40).collect());
+        // letters outside ASCII too ("Öğe" = "öğe"), like the web app
+        let t: String = x.trim().chars().take(40).collect();
+        if !t.is_empty() && !out.iter().any(|o| o.to_lowercase() == t.to_lowercase()) {
+            out.push(t);
         }
     }
     if out.is_empty() {

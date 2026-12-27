@@ -226,12 +226,14 @@
   // advanced schedule editing in the detail panel
   let srsInterval = $state(0);
   let srsNext = $state("");
+  // only when the word or its date is another one: what is being typed here survives a synchronisation
+  const srsOf = $derived(active ? JSON.stringify([active.id, active.interval, active.nextReview]) : "");
   $effect(() => {
-    if (active) {
-      srsInterval = active.interval;
-      // the local day: the stored time is UTC, which is the day before for a review due early in the morning
-      srsNext = localDay(new Date(active.nextReview));
-    }
+    if (!srsOf) return;
+    const [, interval, next] = JSON.parse(srsOf) as [string, number, string];
+    srsInterval = interval;
+    // the local day: the stored time is UTC, which is the day before for a review due early in the morning
+    srsNext = localDay(new Date(next));
   });
   async function saveSrs() {
     if (!active) return;

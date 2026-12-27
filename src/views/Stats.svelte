@@ -34,9 +34,12 @@
 
   /* ---- activity over the chosen period */
   const byDay = $derived(new Map(app.stats.map((s) => [s.date, s])));
+  // an open page moves on at midnight; the text changes only then, so nothing is counted again every minute
+  const today = $derived(localDay(new Date(app.now)));
+  const now = $derived(new Date(today + "T12:00:00"));
   const days = $derived(
     Array.from({ length: period }, (_, i) => {
-      const d = addDays(new Date(), i - (period - 1));
+      const d = addDays(now, i - (period - 1));
       const s = byDay.get(localDay(d));
       return { d, r: s?.reviewCount ?? 0, p: s?.practiceCount ?? 0 };
     }),
@@ -59,12 +62,12 @@
   /* as many weeks as fit the card: more history on a wide window */
   let heatW = $state(800);
   const weeks = $derived(Math.max(12, Math.min(53, Math.floor((heatW - 100) / 16))));
-  const heatFrom = $derived(fmtDate(addDays(new Date(), -(weeks * 7 - 1)), { day: "numeric", month: "short", year: "numeric" }));
+  const heatFrom = $derived(fmtDate(addDays(now, -(weeks * 7 - 1)), { day: "numeric", month: "short", year: "numeric" }));
 
   /* ---- what is coming */
   const forecast = $derived.by(() => {
     const counts = new Array(7).fill(0);
-    const today0 = new Date();
+    const today0 = new Date(now);
     today0.setHours(0, 0, 0, 0);
     for (const w of app.words) {
       // calendar days (rounded), so a clock change week never moves a word to the wrong day
@@ -74,9 +77,9 @@
       if (diff <= 6) counts[Math.max(0, diff)]++;
     }
     return counts.map((n, i) => ({
-      label: i === 0 ? t("time.today") : localDate(addDays(new Date(), i), { weekday: "short" }),
+      label: i === 0 ? t("time.today") : localDate(addDays(now, i), { weekday: "short" }),
       values: [n],
-      title: `${i === 0 ? t("time.today") : fmtDate(addDays(new Date(), i), { weekday: "long", day: "numeric", month: "short" })}: ${n}`,
+      title: `${i === 0 ? t("time.today") : fmtDate(addDays(now, i), { weekday: "long", day: "numeric", month: "short" })}: ${n}`,
     }));
   });
 
@@ -108,7 +111,7 @@
   let picked = $state<string | null>(null);
   const results = $derived(q.trim() ? searchWords(app.words, q).slice(0, 6) : []);
   const pw = $derived(picked ? app.words.find((w) => w.id === picked) ?? null : null);
-  const diffIdx = $derived(pw && pw.reviews ? Math.round((pw.mistakes / Math.max(1, pw.reviews)) * 100) : 0);
+  const diffIdx = $derived(pw?.reviews ? pw.difficultyLevel : 0);
   const diffKey = $derived(!pw?.reviews ? "none" : diffIdx < 25 ? "easy" : diffIdx < 55 ? "medium" : "hard");
   function report(id: string) {
     picked = id;
@@ -198,7 +201,7 @@
 
     <section class="card card-pad anim-up heatcard" data-tour="stats-heat" bind:clientWidth={heatW}>
       <div class="card-head"><span class="card-title">{t("sx.heat")}</span><span class="hint">{heatFrom} – {t("time.today")}</span></div>
-      <Heatmap counts={heat} {weeks} />
+      <Heatmap counts={heat} {weeks} {today} />
     </section>
 
     <div class="two">

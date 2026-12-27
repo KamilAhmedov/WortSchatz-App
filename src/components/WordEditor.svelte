@@ -141,7 +141,10 @@
     const input = { word: word.trim(), article, translation: translation.trim(), sentence: sentence.trim(), grammarInfo: grammarInfo.trim(), category };
     try {
       if (editing) {
-        const w = await updateWord(editing.id, input);
+        // only what was changed here: the rest may have been changed on another device meanwhile
+        const was = editing as unknown as Record<string, unknown>;
+        const patch = Object.fromEntries(Object.entries(input).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])));
+        const w = await updateWord(editing.id, patch);
         toast(t("ed.updated", { w: fullWord(w) }));
         closeEditor();
       } else {

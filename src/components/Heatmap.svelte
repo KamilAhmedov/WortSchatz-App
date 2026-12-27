@@ -2,10 +2,10 @@
   /* GitHub-style study calendar: the last `weeks` weeks, Monday-first columns. */
   import { addDays, localDay } from "../lib/util";
   import { fmtDate, t, i18n, weekdayNames, localDate } from "../lib/i18n/index.svelte";
-  let { counts, weeks = 20 }: { counts: Map<string, number>; weeks?: number } = $props();
+  let { counts, weeks = 20, today: day }: { counts: Map<string, number>; weeks?: number; today: string } = $props();
 
   const cells = $derived.by(() => {
-    const today = new Date();
+    const today = new Date(day + "T12:00:00");
     const dow = (today.getDay() + 6) % 7; // Monday = 0
     const start = addDays(today, -dow - (weeks - 1) * 7);
     const out: { day: string; n: number; future: boolean }[] = [];
