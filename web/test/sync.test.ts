@@ -6,6 +6,7 @@ import { syncAll, waiting, wordKey, type Answer, type Row, type Rpc } from "../.
 import { SQL_INIT, SQL_SYNC, MemoryStore, as, bare, rpcFor, server, user } from "./server";
 import { DEFAULT_SRS, nextReview, type Grade } from "../../src/lib/srs";
 import type { WordInput } from "../../src/lib/types";
+import { localDay } from "../../src/lib/util";
 
 let db: PGlite;
 let n = 0;
@@ -486,6 +487,8 @@ describe("thousands of random situations", () => {
     };
     const devs = [0, 1, 2].map(() => new Device(bad));
     devs[1].skew = (r() - 0.5) * 7200_000;
+    // every other run happens around midnight: the devices then count on different days
+    if (seed % 2) { const m = new Date(); m.setHours(24, 0, 0, 0); for (const d of devs) d.skew += m.getTime() - Date.now(); }
     let reviews = 0, practice = 0;
     const count = new Map<string, number>();
     let serial = 0;
@@ -497,7 +500,7 @@ describe("thousands of random situations", () => {
       else if (p < 0.86) { d.do((l) => { l.bumpMistakes(pickOne(ws).id, r() < 0.5 ? 1 : -1); l.bumpDay(0, 1, 0); }); practice++; }
       else if (p < 0.94) d.do((l) => l.update(pickOne(ws).id, pickOne<WordInput>([{ sentence: "s" + step }, { translation: "t" + step }, { category: ["c" + (step % 4)] }])));
       else if (p < 0.98) { const w = pickOne(ws); d.do((l) => l.remove([w.id])); }
-      else { const w = pickOne(ws); const g = { ...w }; d.review(w.id, 3); d.do((l) => l.undoReview(w.id, g, [...d.s.stats.keys()].at(-1)!)); }
+      else { const w = pickOne(ws); const g = { ...w }; const day = localDay(d.clock()); d.review(w.id, 3); d.do((l) => l.undoReview(w.id, g, day)); }
     }
     for (const d of devs) d.rpc = rpcFor(db, uid);
     for (let i = 0; i < 2; i++) for (const d of devs) await d.sync();
