@@ -126,7 +126,7 @@ Adresini telefonda aç ve giriş yap. iPhone'da Safari'de **Paylaş → Ana Ekra
 
 ## Masaüstü uygulamasıyla birlikte
 
-*Ayarlar → Hesap* bölümünde bir **bağlantı kodu** var. Masaüstü uygulaması bu kodla hesabına bağlanacak; kelimeler ve tekrarlar iki yöne de gidecek. Bunun için üzerinde çalışılan 1.1.0 sürümü gerekiyor. Kodda şifre yoktur.
+*Ayarlar → Hesap* bölümünde bir **bağlantı kodu** var. Kodu [masaüstü uygulamasında](https://github.com/KamilAhmedov/WortSchatz-App/releases/latest) *Ayarlar → Senkronizasyon*'a yapıştır, aynı e-posta ve şifreyle giriş yap. Ondan sonra kelimeler ve tekrarlar iki yöne de gider. Masaüstü sürümü 1.1.1 veya üstü olmalı. Kodda şifre yoktur.
 
 ## Başkaları için
 

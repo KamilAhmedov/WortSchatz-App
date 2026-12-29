@@ -18,7 +18,7 @@
 
 <img src="docs/screenshots/en/today.png" alt="WortSchatz: the Today screen" />
 
-I'm learning German, and I wanted one place for all my words: add a word, review it at the right time, practise it a few different ways, and see how I'm doing. No account, no subscription, no "please log in again". WortSchatz is that app. Your words live in a file on your own computer, and the internet is only used if you turn on the optional AI features.
+I'm learning German, and I wanted one place for all my words: add a word, review it at the right time, practise it a few different ways, and see how I'm doing. No account, no subscription, no "please log in again". WortSchatz is that app. Your words live in a file on your own computer, and the internet is only used if you turn on the optional AI features or sync.
 
 > [!WARNING]
 > **Windows may warn you the first time you run the installer.**
@@ -90,8 +90,20 @@ Everything is stored in `Documents\WortSchatz`:
 | `Yedekler\` | automatic and manual backups |
 | `ayarlar.json` | settings |
 | `anahtarlar.dat` | AI keys, encrypted with your Windows account |
+| `baglanti.dat` | connection to your web version, encrypted the same way (only if you use sync) |
 
 *Settings → Data & files* shows the exact paths and opens them in Explorer.
+
+## On your phone too (optional)
+
+Review at your desk, go on with your phone, and find everything in the app again. For this the app can sync with the [web version of WortSchatz](https://github.com/KamilAhmedov/WortSchatz), which you set up for yourself for free. It is off by default. Without it the app needs no account and works offline as always.
+
+1. Set up the [web version](https://github.com/KamilAhmedov/WortSchatz) and sign in to it.
+2. Copy the **connection code** from its *Settings → Account*.
+3. In the app, paste it under *Settings → Sync* and sign in with the same email and password.
+4. Choose how to start: app to web, web to app, or merge. You see first how many words are on each side, and a backup is made before anything is written.
+
+After that it runs by itself. Without internet, changes wait and are sent later. Words, reviews, statistics, records and the review frequency are synced. Stories, theme, language, reminders, the daily goal and AI keys stay on each device. Your password is never stored.
 
 ## AI features (optional)
 

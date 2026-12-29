@@ -18,7 +18,7 @@
 
 <img src="docs/screenshots/az/today.png" alt="WortSchatz: Bu gün ekranı" />
 
-Alman dilini öyrənirəm və bütün sözlərim üçün bir yer istədim. Sözü əlavə edim, doğru vaxtda təkrar edim, bir neçə fərqli üsulla məşq edim və harada olduğumu görüm. Hesab yox, abunə yox, "yenidən daxil olun" yox. WortSchatz məhz belə tətbiqdir. Sözlərin öz kompüterindəki bir faylda saxlanılır. İnternetdən yalnız istəyə bağlı süni intellekt funksiyalarını açsan istifadə olunur.
+Alman dilini öyrənirəm və bütün sözlərim üçün bir yer istədim. Sözü əlavə edim, doğru vaxtda təkrar edim, bir neçə fərqli üsulla məşq edim və harada olduğumu görüm. Hesab yox, abunə yox, "yenidən daxil olun" yox. WortSchatz məhz belə tətbiqdir. Sözlərin öz kompüterindəki bir faylda saxlanılır. İnternetdən yalnız istəyə bağlı süni intellekt funksiyalarını və ya sinxronlaşmanı açsan istifadə olunur.
 
 > [!WARNING]
 > **Quraşdırıcını ilk dəfə açanda Windows xəbərdarlıq edə bilər.**
@@ -96,8 +96,20 @@ Hər şey `Sənədlər\WortSchatz` qovluğunda saxlanılır:
 | `Yedekler\` | avtomatik və əl ilə alınmış ehtiyat nüsxələr |
 | `ayarlar.json` | ayarlar |
 | `anahtarlar.dat` | süni intellekt açarları, Windows hesabınla şifrələnib |
+| `baglanti.dat` | veb versiyanla bağlantı, eyni qaydada şifrələnib (yalnız sinxronlaşmadan istifadə etsən) |
 
 *Ayarlar → Məlumatlar və fayllar* dəqiq yolları göstərir və qovluqları Explorer-də açır.
+
+## Telefonunda da (istəyə bağlı)
+
+Kompüterdə təkrar et, telefonunda davam et, tətbiqə qayıdanda hamısını orada tap. Bunun üçün tətbiq özün üçün pulsuz qurduğun [WortSchatz veb versiyası](https://github.com/KamilAhmedov/WortSchatz) ilə sinxronlaşa bilər. Əvvəlcə söndürülüdür. Açmasan, tətbiq hesab istəmir və həmişəki kimi oflayn işləyir.
+
+1. [Veb versiyanı](https://github.com/KamilAhmedov/WortSchatz) qur və daxil ol.
+2. Orada *Ayarlar → Hesab* bölməsindəki **bağlantı kodunu** kopyala.
+3. Tətbiqdə kodu *Ayarlar → Sinxronizasiya* bölməsinə yapışdır, eyni e-poçt və şifrə ilə daxil ol.
+4. Necə başlayacağını seç: tətbiqdən vebə, vebdən tətbiqə və ya birləşdir. Əvvəlcə hər tərəfdə neçə söz olduğunu görürsən və heç nə yazılmadan ehtiyat nüsxə çıxarılır.
+
+Sonrası öz-özünə gedir. İnternet olmayanda dəyişikliklər gözləyir, sonra göndərilir. Sözlər, təkrarlar, statistika, rekordlar və təkrar tezliyi sinxronlaşır. Hekayələr, tema, dil, xatırlatmalar, gündəlik hədəf və süni intellekt açarları hər cihazda özünə qalır. Şifrən heç vaxt saxlanmır.
 
 ## Süni intellekt (istəyə bağlı)
 

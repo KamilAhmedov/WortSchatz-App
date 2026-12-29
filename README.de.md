@@ -18,7 +18,7 @@
 
 <img src="docs/screenshots/de/today.png" alt="WortSchatz: die Heute-Ansicht" />
 
-Ich lerne Deutsch und wollte einen Ort für alle meine Wörter: Wort eintragen, zum richtigen Zeitpunkt wiederholen, auf verschiedene Arten üben und sehen, wo ich stehe. Kein Konto, kein Abo, kein „Bitte melde dich erneut an“. Genau das ist WortSchatz. Deine Wörter liegen in einer Datei auf deinem eigenen Rechner. Das Internet wird nur genutzt, wenn du die optionalen KI-Funktionen einschaltest.
+Ich lerne Deutsch und wollte einen Ort für alle meine Wörter: Wort eintragen, zum richtigen Zeitpunkt wiederholen, auf verschiedene Arten üben und sehen, wo ich stehe. Kein Konto, kein Abo, kein „Bitte melde dich erneut an“. Genau das ist WortSchatz. Deine Wörter liegen in einer Datei auf deinem eigenen Rechner. Das Internet wird nur genutzt, wenn du die optionalen KI-Funktionen oder die Synchronisierung einschaltest.
 
 > [!WARNING]
 > **Windows warnt beim ersten Start des Setups möglicherweise.**
@@ -96,8 +96,20 @@ Alles liegt in `Dokumente\WortSchatz`:
 | `Yedekler\` | automatische und manuelle Sicherungen |
 | `ayarlar.json` | Einstellungen |
 | `anahtarlar.dat` | KI-Schlüssel, mit deinem Windows-Konto verschlüsselt |
+| `baglanti.dat` | Verbindung zu deiner Web-Version, ebenso verschlüsselt (nur wenn du die Synchronisierung nutzt) |
 
 Unter *Einstellungen → Daten & Dateien* stehen die genauen Pfade, und die Ordner lassen sich im Explorer öffnen.
+
+## Auch auf dem Handy (optional)
+
+Am Schreibtisch wiederholen, am Handy weitermachen und danach alles in der App wiederfinden. Dafür kann sich die App mit der [Web-Version von WortSchatz](https://github.com/KamilAhmedov/WortSchatz) abgleichen, die du dir selbst kostenlos einrichtest. Am Anfang ist das ausgeschaltet. Ohne braucht die App kein Konto und läuft wie immer offline.
+
+1. Richte die [Web-Version](https://github.com/KamilAhmedov/WortSchatz) ein und melde dich dort an.
+2. Kopiere dort unter *Einstellungen → Konto* den **Verbindungscode**.
+3. Füge ihn in der App unter *Einstellungen → Synchronisierung* ein und melde dich mit derselben E-Mail und demselben Passwort an.
+4. Wähle, wie es losgeht: App zu Web, Web zu App oder zusammenführen. Du siehst vorher, wie viele Wörter auf jeder Seite sind, und bevor etwas geschrieben wird, wird eine Sicherung angelegt.
+
+Danach läuft alles von selbst. Ohne Internet warten Änderungen und werden später gesendet. Abgeglichen werden Wörter, Wiederholungen, Statistiken, Rekorde und die Wiederholungshäufigkeit. Geschichten, Design, Sprache, Erinnerungen, Tagesziel und KI-Schlüssel bleiben auf dem jeweiligen Gerät. Dein Passwort wird nie gespeichert.
 
 ## KI-Funktionen (optional)
 

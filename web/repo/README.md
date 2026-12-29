@@ -120,7 +120,7 @@ Open your address on the phone and sign in. On an iPhone, tap **Share → Add to
 
 ## Together with the desktop app
 
-*Settings → Account* shows a **connection code**. The desktop app will use it to connect to your account, so that words and reviews go both ways. This needs desktop version 1.1.0, which is being worked on. The code contains no password.
+*Settings → Account* shows a **connection code**. Paste it in the [desktop app](https://github.com/KamilAhmedov/WortSchatz-App/releases/latest) under *Settings → Sync* and sign in with the same email and password. From then on words and reviews go both ways. This needs desktop version 1.1.1 or later. The code contains no password.
 
 ## More people
 

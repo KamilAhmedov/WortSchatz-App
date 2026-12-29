@@ -18,7 +18,7 @@
 
 <img src="docs/screenshots/tr/today.png" alt="WortSchatz: Bugün ekranı" />
 
-Almanca öğreniyorum ve bütün kelimelerim için tek bir yer istedim. Kelimeyi ekleyeyim, doğru zamanda tekrar edeyim, birkaç farklı şekilde pratik yapayım, nerede olduğumu göreyim. Hesap yok, abonelik yok, "tekrar giriş yapın" yok. WortSchatz bu uygulama. Kelimelerin kendi bilgisayarındaki bir dosyada durur. İnternet sadece isteğe bağlı yapay zekâ özelliklerini açarsan kullanılır.
+Almanca öğreniyorum ve bütün kelimelerim için tek bir yer istedim. Kelimeyi ekleyeyim, doğru zamanda tekrar edeyim, birkaç farklı şekilde pratik yapayım, nerede olduğumu göreyim. Hesap yok, abonelik yok, "tekrar giriş yapın" yok. WortSchatz bu uygulama. Kelimelerin kendi bilgisayarındaki bir dosyada durur. İnternet sadece isteğe bağlı yapay zekâ özelliklerini ya da senkronizasyonu açarsan kullanılır.
 
 > [!WARNING]
 > **Kurulumu ilk çalıştırdığında Windows uyarı verebilir.**
@@ -96,8 +96,20 @@ Her şey `Belgeler\WortSchatz` klasöründe durur:
 | `Yedekler\` | otomatik ve elle alınan yedekler |
 | `ayarlar.json` | ayarlar |
 | `anahtarlar.dat` | yapay zekâ anahtarları, Windows hesabınla şifreli |
+| `baglanti.dat` | web sürümünle bağlantı, aynı şekilde şifreli (sadece senkronizasyon kullanırsan) |
 
 *Ayarlar → Veriler ve dosyalar* tam yolları gösterir ve klasörleri Gezgin'de açar.
+
+## Telefonunda da (isteğe bağlı)
+
+Bilgisayarda tekrar et, telefonunda devam et, uygulamaya dönünce hepsini orada bul. Bunun için uygulama, kendin için ücretsiz kurduğun [WortSchatz web sürümüyle](https://github.com/KamilAhmedov/WortSchatz) eşitlenebilir. Başlangıçta kapalıdır. Açmazsan uygulama hesap istemez ve her zamanki gibi çevrimdışı çalışır.
+
+1. [Web sürümünü](https://github.com/KamilAhmedov/WortSchatz) kur ve giriş yap.
+2. Orada *Ayarlar → Hesap* bölümündeki **bağlantı kodunu** kopyala.
+3. Uygulamada kodu *Ayarlar → Senkronizasyon*'a yapıştır, aynı e-posta ve şifreyle giriş yap.
+4. Nasıl başlayacağını seç: uygulamadan webe, webden uygulamaya ya da birleştir. Önce iki tarafta kaç kelime olduğunu görürsün ve hiçbir şey yazılmadan yedek alınır.
+
+Sonrası kendiliğinden olur. İnternet yokken değişiklikler bekler, sonra gönderilir. Kelimeler, tekrarlar, istatistikler, rekorlar ve tekrar sıklığı eşitlenir. Hikâyeler, tema, dil, hatırlatıcılar, günlük hedef ve yapay zekâ anahtarları her cihazda kendine kalır. Şifren hiçbir zaman kaydedilmez.
 
 ## Yapay zekâ (isteğe bağlı)
 

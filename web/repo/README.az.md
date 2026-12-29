@@ -126,7 +126,7 @@ Nəticədə WortSchatz-ın hazır olduğu yazılır. Baza hissəsi bu qədərdir
 
 ## Masaüstü tətbiqi ilə birlikdə
 
-*Ayarlar → Hesab* bölməsində **bağlantı kodu** var. Masaüstü tətbiqi bu kodla hesabına qoşulacaq; sözlər və təkrarlar hər iki tərəfə gedəcək. Bunun üçün üzərində işlənən 1.1.0 versiyası lazımdır. Kodda şifrə yoxdur.
+*Ayarlar → Hesab* bölməsində **bağlantı kodu** var. Kodu [masaüstü tətbiqində](https://github.com/KamilAhmedov/WortSchatz-App/releases/latest) *Ayarlar → Sinxronizasiya* bölməsinə yapışdır, eyni e-poçt və şifrə ilə daxil ol. Ondan sonra sözlər və təkrarlar hər iki tərəfə gedir. Masaüstü versiyası 1.1.1 və ya daha yeni olmalıdır. Kodda şifrə yoxdur.
 
 ## Başqaları üçün
 

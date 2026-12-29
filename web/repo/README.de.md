@@ -126,7 +126,7 @@ Im Ergebnis steht, dass WortSchatz bereit ist. Mehr ist an der Datenbank nicht z
 
 ## Zusammen mit der Desktop-App
 
-Unter *Einstellungen → Konto* steht ein **Verbindungscode**. Damit wird sich die Desktop-App mit deinem Konto verbinden, sodass Wörter und Wiederholungen in beide Richtungen gehen. Dafür braucht es die Desktop-Version 1.1.0, an der gerade gearbeitet wird. Der Code enthält kein Passwort.
+Unter *Einstellungen → Konto* steht ein **Verbindungscode**. Füge ihn in der [Desktop-App](https://github.com/KamilAhmedov/WortSchatz-App/releases/latest) unter *Einstellungen → Synchronisierung* ein und melde dich mit derselben E-Mail und demselben Passwort an. Ab dann gehen Wörter und Wiederholungen in beide Richtungen. Dafür brauchst du die Desktop-Version 1.1.1 oder neuer. Der Code enthält kein Passwort.
 
 ## Mehrere Personen
 
